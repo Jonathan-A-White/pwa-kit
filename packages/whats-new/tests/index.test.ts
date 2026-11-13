@@ -3,7 +3,7 @@ import * as pkg from '../src/index.js';
 
 describe('@pwa-kit/whats-new', () => {
   it('exports the sheet, the list, the button, the summary and the functions behind them', () => {
-    for (const name of ['WhatsNewSheet', 'WhatsNewList', 'CheckForUpdates', 'UpdateSummary', 'useChangelog', 'summarise', 'versionLink', 'fetchChangelog', 'githubAnchor']) {
+    for (const name of ['WhatsNewSheet', 'WhatsNewList', 'CheckForUpdates', 'UpdateSummary', 'useChangelog', 'summarise', 'versionLink', 'fetchChangelog', 'githubAnchor', 'hasNewsSince']) {
       expect(pkg).toHaveProperty(name);
       expect(pkg[name as keyof typeof pkg]).toBeTypeOf('function');
     }

@@ -1,7 +1,7 @@
 // The changelog the app ships (changelog.json: an array, newest first, of { version, date, story, kind, text }):
 // what is new after a version, counted for the Update ready banner, and the link to CHANGELOG.md on GitHub.
 import { describe, expect, it, vi } from 'vitest';
-import { compareVersions, fetchChangelog, githubAnchor, linkedVersion, parseChangelog, summarise, versionLink, versionsSince } from '../src/index.js';
+import { compareVersions, fetchChangelog, githubAnchor, hasNewsSince, linkedVersion, parseChangelog, summarise, versionLink, versionsSince } from '../src/index.js';
 import { CHANGELOG } from './support/fixture.js';
 
 describe('compareVersions', () => {
@@ -154,5 +154,21 @@ describe('fetchChangelog', () => {
 
   it('throws when the file is not there', async () => {
     await expect(fetchChangelog('/', answer([], false))).rejects.toThrow(/404/);
+  });
+});
+
+describe('hasNewsSince', () => {
+  it('is true when the waiting build has a line after the running version', async () => {
+    expect(await hasNewsSince(async () => CHANGELOG)('0.5.8')).toBe(true);
+  });
+
+  it('is false when nothing is listed after the running version', async () => {
+    expect(await hasNewsSince(async () => CHANGELOG)('0.5.9')).toBe(false);
+    expect(await hasNewsSince(async () => [])('0.1.0')).toBe(false);
+  });
+
+  it('rejects when the changelog cannot be read, so the banner is offered', async () => {
+    await expect(hasNewsSince(async () => null)('0.5.8')).rejects.toThrow('could not be read');
+    await expect(hasNewsSince(async () => { throw new Error('offline'); })('0.5.8')).rejects.toThrow('offline');
   });
 });

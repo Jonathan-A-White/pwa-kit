@@ -96,6 +96,22 @@ export function summarise(entries: readonly ChangelogEntry[], fromVersion: strin
   return { version: groups[0].version, newCount, fixedCount, text, bannerText: `${text} · ${w.whatsNew}` };
 }
 
+/** Reads a waiting build's changelog; null when it cannot be read. */
+export type ReadChangelog = () => Promise<readonly ChangelogEntry[] | null>;
+
+/**
+ * The judge pwa-kit/app-update's `hasNewsSince` option is handed: a waiting build is offered, with its Update ready banner,
+ * only if the changelog `read` returns has a line after the running version. A build with none (tests, lint, a version bump)
+ * can then be taken quietly. A changelog that cannot be read (`read` returns null or rejects) rejects, and the banner is offered.
+ */
+export function hasNewsSince(read: ReadChangelog): (version: string) => Promise<boolean> {
+  return async (version) => {
+    const entries = await read();
+    if (entries === null) throw new Error('The changelog could not be read');
+    return summarise(entries, version) !== null;
+  };
+}
+
 /** GitHub's anchor for a heading: lower case, anything but letters, digits, spaces and hyphens dropped, spaces to hyphens ('0.5.9' is '059'). */
 export function githubAnchor(heading: string): string {
   return heading.toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').trim().replace(/\s/g, '-');

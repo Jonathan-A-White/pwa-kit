@@ -2,6 +2,11 @@
 
 Newest first. Breaking changes come first in a release, each with its migration in one sentence.
 
+## Unreleased
+
+- Added: `hasNewsSince(read)`, the judge for `pwa-kit/app-update`'s `hasNewsSince` option, lifted from the copy Lampas and Postern each carried (mw-6ww.175.44).
+  `read` returns the waiting build's changelog; a changelog that cannot be read rejects, and the banner is offered. Also exports the type `ReadChangelog`.
+
 ## Moved to pwa-kit (2026-10-16)
 
 - Changed (breaking): moved from bsv-kit at f668445cdf49b53c11cb932a4b8475c0154ec404, where this was @bsv-kit/whats-new 0.1.2. The package is now
