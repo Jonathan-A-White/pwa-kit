@@ -46,3 +46,50 @@ export function createTapGuard(options: TapGuardOptions = {}): TapGuard {
       handler(...args);
     };
 }
+
+/** What a tap is aimed at: a button, a link, or an element that says it is one. */
+const CONTROL = 'button,a[href],[role="button"],[role="switch"]';
+/** A control that takes quick repeats says so: itself or a group around it carries this attribute. */
+const REPEAT = '[data-repeat]';
+
+/** True for a link that takes the user out of the app: it opens a new tab, or its address is neither this page's nor another place in the app. */
+function leavesApp(link: HTMLAnchorElement): boolean {
+  if (link.target === '_blank') return true;
+  const href = link.getAttribute('href') ?? '';
+  if (href === '' || href.startsWith('#')) return false;
+  try {
+    return new URL(href, window.location.href).origin !== window.location.origin;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The same-control rule, for the whole app: a click on a control (a button, a link that leaves the app, `[role=button]`,
+ * `[role=switch]`) within `tapSettings.ms` of the last click on that same control that went through is dropped
+ * (`preventDefault` and `stopImmediatePropagation`, in the capture phase, so the app never sees it). A control that is
+ * meant to be tapped twice quickly (Next page, a stepper) carries `data-repeat`, or sits inside a group that does.
+ * Nothing is dropped while `tapSettings.ms` is 0; it is read at each click. A link inside the app (`#...` or the same
+ * origin) is left alone: twice is the same place. Only a click that went through starts the moment, as a guarded
+ * handler's does. `root` is where the listener sits (default `document`). Returns the stop function.
+ */
+export function startSameControlGuard(root: Document | Element = document): () => void {
+  let last: { control: Element; at: number } | null = null;
+  const onClick = (event: Event): void => {
+    const ms = tapSettings.ms;
+    if (ms <= 0 || !(event.target instanceof Element)) return;
+    const control = event.target.closest(CONTROL);
+    if (!control || control.closest(REPEAT)) return;
+    if (control instanceof HTMLAnchorElement && !leavesApp(control)) return;
+    // performance.now(), never the wall clock: see createTapGuard
+    const now = performance.now();
+    if (last && last.control === control && now - last.at < ms) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return;
+    }
+    last = { control, at: now };
+  };
+  root.addEventListener('click', onClick, true);
+  return () => root.removeEventListener('click', onClick, true);
+}

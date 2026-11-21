@@ -1,9 +1,9 @@
-// @pwa-kit/tap: a shared tap guard and the React hooks for it. The two-tap test helper is pwa-kit/tap/testing.
+// @pwa-kit/tap: a shared tap guard, an app-wide same-control guard and the React hooks for them. The two-tap test helper is pwa-kit/tap/testing.
 import { useCallback, useEffect, useRef } from 'react';
 import { createTapGuard, tapSettings } from './guard.js';
 import type { TapGuard, TapGuardOptions } from './guard.js';
 
-export { TAP_SETTLE_MS, createTapGuard, tapSettings } from './guard.js';
+export { TAP_SETTLE_MS, createTapGuard, startSameControlGuard, tapSettings } from './guard.js';
 export type { TapGuard, TapGuardOptions } from './guard.js';
 
 /** One guard for a mounted screen: the same guard on every render, a fresh one for each screen. Wrap every control that opens, closes or moves the view in it. */

@@ -49,6 +49,13 @@ function Card({ question, onNext }: { question: string; onNext: () => void }) {
 - `createTapGuard({ settleMs })` returns `guard(handler)`: a wrapped handler that runs at most once within `settleMs`
   (default 300) of the last call the guard accepted. One guard shared by every view-changing control swallows the second
   tap of a double tap wherever it lands. No React needed.
+- `startSameControlGuard(root = document)` starts the app-wide same-control rule and returns its stop function: a click on
+  a button, a link that leaves the app, `[role=button]` or `[role=switch]` within `tapSettings.ms` of the last click on
+  that same control that went through is dropped (`preventDefault` and `stopImmediatePropagation`, in the capture phase),
+  so a control that acts and changes no screen (Save, Export) acts once for a double tap with no guard of its own. A
+  control that is meant to be tapped twice quickly (Next page, a stepper) carries `data-repeat`, or sits inside a group
+  that does, and is left alone. Nothing is dropped while `tapSettings.ms` is 0 (read at each click); a link inside the
+  app (`#...` or the same origin) is left alone. No React needed: call it once when the app starts.
 - `useTapGuard(options)` is one guard for a mounted screen: the same on every render.
 - `useSettled(key)` returns `settled()`: false until the control has been up for 300 ms; the clock restarts when `key`
   changes. The function is the same on every render.
@@ -88,5 +95,16 @@ test('keeps the sheet open on a double tap', async ({ page }) => {
   `wait: vi.advanceTimersByTimeAsync`.
 - `twoTapsAt(page, locator, { gapMs = 120 })` (Playwright): two `page.mouse` clicks at the locator's centre, `gapMs`
   apart. `page` and `locator` are typed by the little each needs.
+
+- `steppingIn(source, file?)`: the repeat-guard detector. Given one `.tsx` file's text it returns each `<button>` (or
+  `<...Button>`) whose `onClick` steps a value (`n + 1`, `x++`, `turn(-1)`, a clamp, or a handler named `larger`,
+  `increase`...) as `{ file, line, handler, repeats }`, `repeats` being whether it carries `data-repeat`. A test walks the
+  app's files and fails for any stepping button with `repeats: false` that is not on its own list of why one tap a moment
+  is right, so every stepper chooses. It reads text and imports nothing, so the app's test reads the files.
+
+```ts
+const offenders = files.flatMap((f) => steppingIn(readFileSync(f, 'utf8'), f)).filter((s) => !s.repeats && !STEPS_ONCE.has(s.file));
+expect(offenders).toEqual([]);
+```
 
 Run the test without the guard to see the bug (the sheet closes), then with it.
