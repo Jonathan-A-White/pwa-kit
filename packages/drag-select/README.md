@@ -9,6 +9,21 @@ range means, and how it looks, are the app's. React 18 or later is an optional p
 in `react.ts`; the rest imports nothing at all, and a test (`tests/self-contained.test.ts`) fails the build if a file
 reaches outside the folder.
 
+<!-- toc -->
+
+- [Install](#install)
+- [Lego pieces](#lego-pieces)
+  - [`rangeBetween`: the range](#rangebetween-the-range)
+  - [`createHold`: hold or scroll](#createhold-hold-or-scroll)
+  - [`edgeSpeed` and `createEdgeScroller`: the scroll at the edge](#edgespeed-and-createedgescroller-the-scroll-at-the-edge)
+  - [`itemAt`, `orderOf`, `markItems`: the items on the page](#itemat-orderof-markitems-the-items-on-the-page)
+  - [`bindHold`: the hold on a page](#bindhold-the-hold-on-a-page)
+  - [`bindDragSelect` and `useDragSelect`: all of it](#binddragselect-and-usedragselect-all-of-it)
+- [What stays with the app](#what-stays-with-the-app)
+- [Tests](#tests)
+
+<!-- /toc -->
+
 ## Install
 
 From GitHub, by pinned commit (there is no registry; `prepare` builds the libraries on install). The repo's
