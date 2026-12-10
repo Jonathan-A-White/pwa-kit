@@ -1,0 +1,27 @@
+{
+  "name": "@pwa-kit/drag-select",
+  "version": "0.1.0",
+  "description": "pwa-kit: hold one item of a list and drag to another, and the run between them is picked; the list scrolls under a finger resting at its edge. Lego pieces (a range, a hold-versus-scroll machine, an edge scroller, item hit-testing) with a thin React hook over each; nothing in it knows what an item is.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist/**",
+    "!**/*.tsbuildinfo"
+  ],
+  "peerDependencies": {
+    "react": ">=18"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  }
+}
