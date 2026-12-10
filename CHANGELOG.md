@@ -17,6 +17,17 @@ Each library keeps its own changelog; this one records the repo's releases and p
 - [@pwa-kit/requests](packages/requests/CHANGELOG.md)
 - [@pwa-kit/push](packages/push/CHANGELOG.md)
 - [@pwa-kit/outbox](packages/outbox/CHANGELOG.md)
+- [@pwa-kit/drag-select](packages/drag-select/CHANGELOG.md)
+
+## 0.15.0 (2026-12-10, not yet tagged)
+
+- New: `pwa-kit/drag-select`: hold one item of a list, drag to another, and the run between them is picked; the list scrolls under a finger
+  resting at its edge, lifted from Lampas's `src/kit/drag-select/` (mw-fnvjof.17.421). Lego pieces: a range (`rangeBetween`), a
+  hold-versus-scroll machine (`createHold`), an edge scroller (`edgeSpeed`, `createEdgeScroller`), item hit-testing and marking (`itemAt`,
+  `orderOf`, `markItems`), the hold on a page (`bindHold`), all of it together (`bindDragSelect`), and a thin React hook over each
+  (`usePickedRange`, `useHoldGesture`, `useEdgeScroll`, `useDragSelect`). Nothing in it knows what an item is; React is an optional peer.
+  See [packages/drag-select](packages/drag-select/README.md).
+- Package versions: drag-select 0.1.0; the others as in 0.14.0.
 
 ## 0.14.0 (2026-10-30, not yet tagged)
 
