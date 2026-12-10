@@ -1,6 +1,6 @@
 // The consumer smoke test: installs pwa-kit the way an app does, `npm install git+file://<a fresh clone>`,
 // into a scratch directory, and checks from there what a git install must deliver:
-//   - the exports map names the eighteen entry points (and package.json), nothing else;
+//   - the exports map names the nineteen entry points (and package.json), nothing else;
 //   - 'pwa-kit/tips' imports, keeps a dismissal through an injected storage, and its import graph reaches no other
 //     pwa-kit library;
 //   - 'pwa-kit/whats-new' renders with the React the app installs, its styles.css is packed, and its import graph
@@ -26,7 +26,10 @@
 //     one plain line for a denied permission and unsubscribes; its import graph reaches no other pwa-kit library;
 //   - 'pwa-kit/outbox' queues a write in a table first, sends it once the page is online with its client id, tries a failed send again
 //     with the same client id, keeps a refused one as failed with its reason and says the status words; its import graph reaches no other
-//     pwa-kit library.
+//     pwa-kit library;
+//   - 'pwa-kit/drag-select' picks the run between a held row and another either way, runs the hold machine from hold to drag to release,
+//     speeds the edge scroll by the finger's depth in the zone and binds usePickedRange with the app's React; its import graph reaches no
+//     other pwa-kit library.
 // The "fresh clone" is the working tree as it stands (tracked and untracked files, minus what git ignores),
 // committed into a scratch repository, so an edit not yet committed is smoke-tested too.
 // Run: npm run smoke   (needs the network or a warm npm cache: the install runs the build with devDependencies)
@@ -64,13 +67,14 @@ try {
   run('npm', ['install', '--no-audit', '--no-fund', `git+file://${clone}`], app, { timeout: 480_000 });
   const installed = join(app, 'node_modules', 'pwa-kit');
 
-  // The exports map names the eighteen entry points (and package.json), nothing else: no deep imports.
+  // The exports map names the nineteen entry points (and package.json), nothing else: no deep imports.
   const entries = Object.keys(JSON.parse(readFileSync(join(installed, 'package.json'), 'utf-8')).exports).sort();
   const expected = [
     './alive',
     './app-update',
     './day',
     './day/eslint',
+    './drag-select',
     './launch-gate',
     './outbox',
     './package.json',
@@ -87,7 +91,7 @@ try {
     './whats-new/styles.css',
   ];
   if (JSON.stringify(entries) !== JSON.stringify(expected)) throw new Error('exports: ' + entries.join(', '));
-  console.log('the exports map names the eighteen entry points');
+  console.log('the exports map names the nineteen entry points');
 
   // Each library stands alone: walk an installed entry point's import graph and fail on any other pwa-kit library.
   const specifier = /\b(?:import|export)\s[^'"`;]*?\bfrom\s*['"]([^'"]+)['"]|\bimport\s*['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
@@ -496,6 +500,39 @@ console.log('pwa-kit/outbox imports');
 `,
   );
   console.log(run('node', ['outbox.mjs'], app).trim());
+  // 15. 'pwa-kit/drag-select' with the same React: the range between a held row and another, either way; the hold machine from hold to
+  // drag to release, and a press that moves first left to the page's scroll; the edge speed by depth; and usePickedRange (renderToString
+  // runs no effects, so the range is null at its first paint).
+  for (const file of ['index.js', 'range.js', 'hold.js', 'edgeScroll.js', 'hit.js', 'bindHold.js', 'dragSelect.js', 'react.js', 'index.d.ts']) {
+    if (!existsSync(join(installed, 'packages/drag-select/dist', file))) throw new Error(`packages/drag-select/dist/${file} is not packed`);
+  }
+  standsAlone('packages/drag-select/dist/index.js');
+  writeFileSync(
+    join(app, 'drag-select.mjs'),
+    `
+import { createElement } from 'react';
+import { renderToString } from 'react-dom/server';
+import { createHold, edgeSpeed, rangeBetween, usePickedRange } from 'pwa-kit/drag-select';
+
+const rows = ['r1', 'r2', 'r3', 'r4', 'r5'];
+const down = rangeBetween(rows, 'r2', 'r4');
+const up = rangeBetween(rows, 'r4', 'r2');
+if (down.keys.join() !== 'r2,r3,r4' || down.backward || up.keys.join() !== 'r2,r3,r4' || !up.backward || rangeBetween(rows, 'r2', 'zz') !== null) {
+  throw new Error('range: ' + JSON.stringify([down, up]));
+}
+const hold = createHold({ holdMs: 400 });
+hold.down({ x: 10, y: 200 }, 0);
+if (hold.tick(400) !== 'hold' || hold.move({ x: 10, y: 260 }) !== 'drag' || hold.move({ x: 10, y: 280 }) !== 'move' || hold.up() !== 'release') throw new Error('hold');
+const scroll = createHold();
+scroll.down({ x: 10, y: 200 }, 0);
+if (scroll.move({ x: 10, y: 260 }) !== 'scroll') throw new Error('a move before the hold is the page scroll');
+if (edgeSpeed(150, 0, 300) !== 0 || edgeSpeed(0, 0, 300) !== -900 || edgeSpeed(300, 0, 300) !== 900 || edgeSpeed(1, 0, 300) >= 0 || edgeSpeed(299, 0, 300) <= 0) throw new Error('edgeSpeed');
+const Probe = () => createElement('p', null, String(usePickedRange(rows).range));
+if (!renderToString(createElement(Probe)).includes('null')) throw new Error('usePickedRange');
+console.log('pwa-kit/drag-select imports');
+`,
+  );
+  console.log(run('node', ['drag-select.mjs'], app).trim());
   console.log('consumer smoke test passed');
 } catch (err) {
   console.error(String(err?.stderr ?? '') || err);
