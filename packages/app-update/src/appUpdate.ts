@@ -11,6 +11,11 @@
 // reloads, at start-up or while hidden; a take-over that landed while the person was looking reloads at the next hide, so the
 // page does not run the old build under the new worker until the next cold start. A take-over that did not happen is asked
 // for again at the next hide. When the judge cannot answer (it rejects, or says nothing) the build is offered.
+//
+// The browser holds the new worker back while the old one still has an event in flight, whatever the new one was told. The
+// patience's reload then opens the old build with the same worker still waiting. So the tap is remembered in the session
+// storage: a page that opens after it does not offer that build again. It is 'stuck': it tells the worker again by itself, now
+// and at each hide, and reloads once when the worker takes over (mw-mr4xgrw.100).
 // Lifted from Postern's appUpdate.ts at 0.8.26; the quiet take-over follows Lampas's appUpdate.ts at 0.1.326.
 import { useSyncExternalStore } from 'react';
 
@@ -20,7 +25,15 @@ export const UPDATE_CHECK_EVERY_MS = 30 * 60_000;
 /** How long a tap waits for the new worker to take over before the page reloads anyway. */
 export const TAKE_OVER_PATIENCE_MS = 10_000;
 
-export type UpdateState = 'none' | 'ready' | 'updating';
+/** Where a tap is remembered across a reload; the value is the version that ran when it was made. */
+const TAPPED_KEY = 'pwa-kit:app-update:tapped';
+
+/**
+ * `'none'`: nothing to say. `'ready'`: a build waits for the tap. `'updating'`: tapped, and the page is about to reload.
+ * `'stuck'`: tapped before this page opened, and the old worker still holds the new one back: nothing to tap, closing the app
+ * and opening it again finishes the update.
+ */
+export type UpdateState = 'none' | 'ready' | 'updating' | 'stuck';
 
 export interface WorkerLike {
   state: ServiceWorkerState;
@@ -66,6 +79,8 @@ export interface AppUpdates {
 
 let state: UpdateState = 'none';
 let active: AppUpdates | undefined;
+// The tap in the storage, if any, was made in this page: only a page opened after it is stuck.
+let tappedHere = false;
 const listeners = new Set<() => void>();
 
 function setState(next: UpdateState): void {
@@ -74,12 +89,42 @@ function setState(next: UpdateState): void {
   for (const listener of [...listeners]) listener();
 }
 
+// The storage may be missing, full or refused: then the tap is not remembered, and the build is offered again.
+function rememberTap(version: string): void {
+  tappedHere = true;
+  try {
+    sessionStorage.setItem(TAPPED_KEY, version);
+  } catch {
+    // not remembered
+  }
+}
+
+/** The version that ran when an earlier page's tap was made, or null when there was none. */
+function tapLeftBehind(): string | null {
+  if (tappedHere) return null;
+  try {
+    return sessionStorage.getItem(TAPPED_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** Whether the tap is truly forgotten: a page that reloads on finding one must not find it again. */
+function forgetTap(): boolean {
+  try {
+    sessionStorage.removeItem(TAPPED_KEY);
+    return sessionStorage.getItem(TAPPED_KEY) === null;
+  } catch {
+    return false;
+  }
+}
+
 /** The banner's current state, for code outside React. */
 export function getUpdateState(): UpdateState {
   return state;
 }
 
-/** The banner's state: nothing waiting, a build ready to take, or the tap made and the worker taking over. */
+/** The banner's state: nothing waiting, a build ready to take, the tap made and the worker taking over, or the worker held back. */
 export function useUpdateState(): UpdateState {
   return useSyncExternalStore(
     (listener) => {
@@ -115,6 +160,8 @@ export function startAppUpdates(
   // The worker the news judge was asked about, never asked twice.
   let judged: WorkerLike | undefined;
   const atStart = registration.waiting;
+  // The worker a tap in an earlier page was for, still held back by the old one.
+  let stuck: WorkerLike | undefined;
 
   const hidden = () => document.visibilityState === 'hidden';
 
@@ -132,6 +179,10 @@ export function startAppUpdates(
     // `quiet` stays until the worker has left the waiting place: a take-over that did not happen is asked for at the next hide.
     quietAsked = atStartUp ? 'start-up' : 'hidden';
     worker.postMessage({ type: 'SKIP_WAITING' });
+  };
+
+  const askStuckAgain = () => {
+    if (stuck && registration.waiting === stuck) stuck.postMessage({ type: 'SKIP_WAITING' });
   };
 
   const offer = () => {
@@ -168,8 +219,14 @@ export function startAppUpdates(
     const worker = registration.waiting;
     // The first worker ever has nothing to wait behind: it activates, and claims the page.
     if (worker && container.controller) {
+      if (stuck && stuck !== worker) {
+        // A yet newer build took the held one's place: his tap was not for this one.
+        stuck = undefined;
+        forgetTap();
+        setState('none');
+      }
       if (state === 'none' && !asked) judge(worker);
-    } else if (!asked) setState('none');
+    } else if (!asked && !stuck) setState('none');
   };
 
   const onFound = () => {
@@ -196,6 +253,14 @@ export function startAppUpdates(
       else reloadWhenHidden = true;
       return;
     }
+    if (stuck) {
+      stuck = undefined;
+      forgetTap();
+      setState('none');
+      reload();
+      return;
+    }
+    if (asked) forgetTap();
     reloadOnce();
   };
 
@@ -208,7 +273,10 @@ export function startAppUpdates(
       if (reloadWhenHidden) {
         reloadWhenHidden = false;
         reload();
-      } else takeOverQuietly();
+      } else {
+        askStuckAgain();
+        takeOverQuietly();
+      }
       return;
     }
     if (document.visibilityState !== 'visible') return;
@@ -216,6 +284,19 @@ export function startAppUpdates(
     if (asked && Date.now() >= giveUpAt) reloadOnce();
     checkNow();
   };
+
+  // A tap made before this page opened. Another version runs now: the new build is in, and the tap is done with. The same one:
+  // the worker is still held back, or it took over while this page was loading, before anyone listened.
+  let missedTakeOver = false;
+  const tapped = tapLeftBehind();
+  if (tapped !== null && tapped !== version) forgetTap();
+  else if (tapped !== null && container.controller) {
+    if (atStart) {
+      stuck = atStart;
+      setState('stuck');
+      askStuckAgain();
+    } else missedTakeOver = forgetTap();
+  }
 
   registration.addEventListener('updatefound', onFound);
   container.addEventListener('controllerchange', onControllerChange);
@@ -230,6 +311,7 @@ export function startAppUpdates(
       const worker = registration.waiting;
       if (state !== 'ready' || !worker) return;
       asked = true;
+      rememberTap(version);
       setState('updating');
       worker.postMessage({ type: 'SKIP_WAITING' });
       clearTimeout(patience);
@@ -247,10 +329,12 @@ export function startAppUpdates(
       if (active === updates) {
         active = undefined;
         asked = false;
+        stuck = undefined;
         setState('none');
       }
     },
   };
   active = updates;
+  if (missedTakeOver) reload();
   return updates;
 }
