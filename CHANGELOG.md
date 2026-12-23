@@ -19,6 +19,12 @@ Each library keeps its own changelog; this one records the repo's releases and p
 - [@pwa-kit/outbox](packages/outbox/CHANGELOG.md)
 - [@pwa-kit/drag-select](packages/drag-select/CHANGELOG.md)
 
+## 0.16.1 (2026-12-23, not yet tagged)
+
+- Fixed: `pwa-kit/app-update`: in a second window showing 'Update ready', a tap after the first window's tap had taken the build over did
+  nothing; it now reloads the page once, and nothing reloads by itself (mw-mr4xgrw.105).
+- Package versions: app-update 0.3.1; the others as in 0.16.0.
+
 ## 0.16.0 (2026-12-23, not yet tagged)
 
 - Changed: `pwa-kit/app-update` has a new state, `'stuck'` (mw-mr4xgrw.100): an app's banner must draw it as plain words with no button,

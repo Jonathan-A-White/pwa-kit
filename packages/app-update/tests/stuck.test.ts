@@ -198,6 +198,42 @@ describe.each([
   });
 });
 
+// The second window (mw-mr4xgrw.105): it shows 'Update ready', the first window's tap takes the build over, and this page hears
+// of a new controller it never asked for, with nothing waiting any more. Its banner stayed and its tap did nothing.
+describe('a second window whose build another window has taken over', () => {
+  it('never reloads by itself, and its tap reloads once', async () => {
+    const worker = registration.waiting!;
+    const second = await openPage(OLD);
+    expect(second.getUpdateState()).toBe('ready');
+    takesOver();
+    look('hidden');
+    look('visible');
+    vi.advanceTimersByTime(PATIENCE * 6);
+    expect(reloads).toBe(0);
+    expect(second.getUpdateState()).toBe('ready');
+
+    second.applyUpdate();
+    expect(reloads).toBe(1);
+    expect(second.getUpdateState()).toBe('updating');
+    second.applyUpdate();
+    look('hidden');
+    look('visible');
+    vi.advanceTimersByTime(PATIENCE * 6);
+    expect(reloads).toBe(1);
+    expect(worker.messages).toEqual([]);
+    expect(sessionStorage).toHaveLength(0);
+  });
+
+  it('its tap reloads once too when nothing waits and no controller change was heard', async () => {
+    const second = await openPage(OLD);
+    registration.waiting = null;
+    second.applyUpdate();
+    second.applyUpdate();
+    expect(reloads).toBe(1);
+    expect(sessionStorage).toHaveLength(0);
+  });
+});
+
 describe('what the tap leaves behind', () => {
   it('nothing, when the worker takes over at once', async () => {
     const first = await openPage(OLD);

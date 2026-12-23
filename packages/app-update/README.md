@@ -13,7 +13,8 @@ What it does:
    is never offered.
 3. `applyUpdate()` (the tap) posts `{ type: 'SKIP_WAITING' }` to the waiting worker and the state is `'updating'`. The page
    reloads **once**, when the controller changes: a controller change nobody asked for (a first install claiming the page,
-   another tab's update) never reloads this tab.
+   another tab's update) never reloads this tab. When another window's tap takes over the build this one is offering, nothing
+   waits any more and this page still runs the old build: the state stays `'ready'`, and `applyUpdate()` reloads it once.
 4. If the new build has not taken over within `TAKE_OVER_PATIENCE_MS` (10 s), the page reloads anyway, so an update never hangs
    on Updating…. A backgrounded tab's timer can sleep past its time: on return to the foreground an overdue update reloads
    at once. Whichever comes first reloads; the others do nothing.

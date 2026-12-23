@@ -2,6 +2,12 @@
 
 Newest first. Breaking changes come first in a release, each with its migration in one sentence.
 
+## 0.3.1 (2026-12-23)
+
+- Fixed: in a second window showing 'Update ready', a tap did nothing once the first window's tap had taken the build over,
+  and the banner stayed (mw-mr4xgrw.105). The state stays `'ready'` and the tap now reloads the page once; it still never
+  reloads by itself. Nothing for an app to change: take the new pin.
+
 ## 0.3.0 (2026-12-23)
 
 - Changed: `UpdateState` has a fourth value, `'stuck'` (mw-mr4xgrw.100). Moving from 0.2.0: a banner that draws 'Update ready' for

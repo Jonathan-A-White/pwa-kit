@@ -3,8 +3,10 @@
 // service worker skips waiting and, on activate, claims the windows) and the page reloads ONCE when the controller
 // changes, only if the person asked: a first install claiming the page, or another tab's update, never reloads this one.
 // If the new build has not taken over within TAKE_OVER_PATIENCE_MS the page reloads anyway, so an update never hangs on
-// 'Updating…'. The app also asks the browser whether there is a new build on start, on return to the foreground and every
-// 30 minutes, so a phone that keeps the app open for days still finds out.
+// 'Updating…'. Another window's tap can take the offered build over while this page is open: nothing waits any more, the
+// banner stays, and its tap reloads this page once, never by itself (mw-mr4xgrw.105). The app also asks the browser whether
+// there is a new build on start, on return to the foreground and every 30 minutes, so a phone that keeps the app open for
+// days still finds out.
 //
 // Optionally (the options' hasNewsSince, which may answer now or later) a waiting build with nothing new in it is never
 // offered: it takes over quietly at start-up, or when the app is hidden, never while the person uses it. The page then
@@ -70,7 +72,7 @@ export interface AppUpdateOptions {
 }
 
 export interface AppUpdates {
-  /** Tells the waiting worker to take over; the page reloads once it has. */
+  /** Tells the waiting worker to take over; the page reloads once it has, or at once when another window's tap already did. */
   apply(): void;
   /** Asks the browser now whether a newer build is up. */
   checkNow(): void;
@@ -308,8 +310,14 @@ export function startAppUpdates(
 
   const updates: AppUpdates = {
     apply() {
+      if (state !== 'ready') return;
       const worker = registration.waiting;
-      if (state !== 'ready' || !worker) return;
+      if (!worker) {
+        // Offered, and nothing waits any more: another window's tap took the build over. His tap reloads onto it, once.
+        setState('updating');
+        reload();
+        return;
+      }
       asked = true;
       rememberTap(version);
       setState('updating');
