@@ -17,6 +17,8 @@ What it does:
 4. If the new build has not taken over within `TAKE_OVER_PATIENCE_MS` (10 s), the page reloads anyway, so an update never hangs
    on Updating…. A backgrounded tab's timer can sleep past its time: on return to the foreground an overdue update reloads
    at once. Whichever comes first reloads; the others do nothing.
+5. If that reload opened the old build again with the new worker still waiting, the build is not offered a second time: the
+   state is `'stuck'` (see [When the old worker holds the new one back](#when-the-old-worker-holds-the-new-one-back)).
 
 ## Install
 
@@ -36,15 +38,16 @@ const registration = await navigator.serviceWorker.register('/sw.js');
 startAppUpdates({ container: navigator.serviceWorker, registration, reload: () => location.reload() });
 
 export function UpdateBanner() {
-  const update = useUpdateState(); // 'none' | 'ready' | 'updating'
-  if (update === 'none') return null;
-  return (
-    <button onClick={applyUpdate} disabled={update === 'updating'}>
-      {update === 'updating' ? 'Updating…' : 'Update ready'}
-    </button>
-  );
+  const update = useUpdateState(); // 'none' | 'ready' | 'updating' | 'stuck'
+  if (update === 'ready') return <button onClick={applyUpdate}>Update ready</button>;
+  if (update === 'updating') return <button disabled>Updating…</button>;
+  if (update === 'stuck') return <p role="status">Close the app and open it again to finish the update.</p>;
+  return null;
 }
 ```
+
+Name each state you draw and draw nothing for the rest, as above. A banner that says 'Update ready' for everything but `'none'`
+and `'updating'` offers a button that does nothing while the state is `'stuck'`.
 
 The service worker handles the message, and claims the windows when it activates:
 
@@ -58,6 +61,32 @@ self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim(
 `startAppUpdates` takes `container` (`navigator.serviceWorker`), `registration` and `reload` as arguments, so a test passes
 fakes (see `tests/appUpdate.test.ts`). It returns `{ apply, checkNow, stop }`; starting again stops the first. `stop` removes
 its listeners and timers and puts the state back to `'none'`.
+
+### When the old worker holds the new one back
+
+The browser does not let a new worker take over while the old one still has an event in flight (a request it answers, asked for
+by this page or by another window; a push; a notification's tap), even when the new one was told `SKIP_WAITING`. The tap then
+ends in the reload of step 4, into the old build, with the same worker still waiting. Offering it again would send the person
+round in circles, so:
+
+- The tap is remembered in `sessionStorage` (the key `pwa-kit:app-update:tapped`, the value the running `version`). A page that
+  opens after it with a worker still waiting is `'stuck'`: it tells that worker `SKIP_WAITING` again by itself, at once and each
+  time the app is hidden.
+- When the worker takes over, the page reloads once and the new build runs, with no second tap. So a tap makes two reloads at
+  most: its own, and the take-over's.
+- **What the banner should do:** show plain words and no button: "Close the app and open it again to finish the update."
+  `applyUpdate()` does nothing in this state. Leave out what goes with an offer (the summary of what is new, Later).
+- The tap is forgotten when the worker takes over, when another `version` runs, or when a yet newer build is found, which is
+  offered as `'ready'`.
+- Give `startAppUpdates` your `version`. Without it a page that opens after the take-over cannot tell which build it is, and
+  reloads once more to be sure.
+- Storage that is missing or throws is lived with: the tap is not remembered, and the build is offered again as before 0.3.0.
+
+Closing a window does not end a request its worker is still making. Chromium gives up on the old worker 5 minutes after the
+tap, and a page left open then reloads into the new build by itself. An app closed and opened again sooner than that, whose
+browser kept the worker running, starts a new session and offers the build again.
+
+`browser/stuck.mjs` shows all this in a real Chromium (it needs a folder with Playwright; the file says how).
 
 ### The quiet take-over (optional)
 
@@ -91,7 +120,7 @@ Without `hasNewsSince` the quiet take-over is off and every waiting build is off
 | --- | --- |
 | `startAppUpdates(deps, options?)` | starts watching; returns `{ apply, checkNow, stop }` |
 | `applyUpdate()` | the tap: takes over the waiting build and reloads once |
-| `useUpdateState()` | React hook: `'none'`, `'ready'` or `'updating'` |
+| `useUpdateState()` | React hook: `'none'`, `'ready'`, `'updating'` or `'stuck'` |
 | `getUpdateState()` | the same state, for code outside React |
 | `UPDATE_CHECK_EVERY_MS` | 30 minutes |
 | `TAKE_OVER_PATIENCE_MS` | 10 seconds |

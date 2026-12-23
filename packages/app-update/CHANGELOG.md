@@ -2,6 +2,18 @@
 
 Newest first. Breaking changes come first in a release, each with its migration in one sentence.
 
+## 0.3.0 (2026-12-23)
+
+- Changed: `UpdateState` has a fourth value, `'stuck'` (mw-mr4xgrw.100). Moving from 0.2.0: a banner that draws 'Update ready' for
+  every state but `'none'` and `'updating'` must draw `'stuck'` as plain words with no button, "Close the app and open it again to finish the update."
+- Fixed: a tap that the old worker blocks (it still has an event in flight, so the browser holds the new one back) reloaded the
+  old build after 10 s and offered the same build again, tap after tap. The tap is now remembered in `sessionStorage` across that
+  reload: the page is `'stuck'`, tells the worker `SKIP_WAITING` again by itself, at once and at each hide, and reloads once when
+  it takes over. One reload for a tap, one for the take-over, never a loop. The tap is forgotten when the new build runs, and a yet
+  newer build is offered as ever. Storage that throws is lived with.
+- Kept: the 10 s patience, a tap with nothing in flight, the quiet take-over and the first install.
+- Tests: `tests/stuck.test.ts`, and `browser/stuck.mjs`, two small builds and a request that never ends in a real Chromium.
+
 ## 0.2.0 (2026-10-19)
 
 - New: `hasNewsSince` may return a promise (mw-ti1qik.6). It is asked once per waiting build; a rejection, a throw or an

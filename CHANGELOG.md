@@ -19,6 +19,14 @@ Each library keeps its own changelog; this one records the repo's releases and p
 - [@pwa-kit/outbox](packages/outbox/CHANGELOG.md)
 - [@pwa-kit/drag-select](packages/drag-select/CHANGELOG.md)
 
+## 0.16.0 (2026-12-23, not yet tagged)
+
+- Changed: `pwa-kit/app-update` has a new state, `'stuck'` (mw-mr4xgrw.100): an app's banner must draw it as plain words with no button,
+  "Close the app and open it again to finish the update." See [packages/app-update](packages/app-update/README.md).
+- Fixed: a tap on 'Update ready' that the old service worker blocks no longer reloads the old build and offers the same banner again: the
+  tap is remembered across the reload, the page asks the worker again by itself, and reloads once when it takes over.
+- Package versions: app-update 0.3.0; the others as in 0.15.0.
+
 ## 0.15.0 (2026-12-10, not yet tagged)
 
 - New: `pwa-kit/drag-select`: hold one item of a list, drag to another, and the run between them is picked; the list scrolls under a finger

@@ -25,7 +25,7 @@ were lifted from [bsv-kit](https://github.com/Jonathan-A-White/bsv-kit), where t
   Try again. See [packages/launch-gate](packages/launch-gate/README.md).
 - `@pwa-kit/app-update`: the PWA update state machine (`startAppUpdates`, `applyUpdate`, the React hook `useUpdateState`): it looks for a
   new build on start, on return to the foreground and every 30 minutes, offers a waiting build, and on the tap reloads once when the
-  new worker takes over, or anyway after 10 s. A build with nothing new in it can take over quietly instead (judged now or later), and the page then reloads out of sight. The banner stays in the
+  new worker takes over, or anyway after 10 s. A tap the old worker blocks is not offered again: the state is `'stuck'` until the new one takes over. A build with nothing new in it can take over quietly instead (judged now or later), and the page then reloads out of sight. The banner stays in the
   app. See [packages/app-update](packages/app-update/README.md).
 - `@pwa-kit/picture-viewer`: a picture shown full screen on the browser's top layer (`PictureViewer`, a `<dialog>` opened with
   `showModal()`, so no `z-index` of the app covers it): pinch, drag, double tap, Close, Escape and Back, and an optional Save.
@@ -82,7 +82,7 @@ npm install github:Jonathan-A-White/pwa-kit#c1ccd6aa6a596aa88c6d4866435b4301a23d
 ```
 
 That commit is the first with whats-new and tips, pwa-kit 0.1.0 (whats-new 0.1.2, tips 0.2.0); test-preset and alive
-come with pwa-kit 0.2.0, tap with 0.3.0, day with 0.4.0 launch-gate with 0.5.0 and app-update with 0.6.0 (its async `hasNewsSince` and the quiet take-over's reload with 0.7.0) picture-viewer with 0.8.0, settings with 0.9.0 (the connection kind and `link` with 0.12.0), requests with 0.10.0 (the statuses built-differently and moved with 0.11.0), push with 0.13.0, outbox with 0.14.0, drag-select with 0.15.0, so pin a later commit for them, by its full SHA, the same way.
+come with pwa-kit 0.2.0, tap with 0.3.0, day with 0.4.0 launch-gate with 0.5.0 and app-update with 0.6.0 (its async `hasNewsSince` and the quiet take-over's reload with 0.7.0, its state `'stuck'` with 0.16.0) picture-viewer with 0.8.0, settings with 0.9.0 (the connection kind and `link` with 0.12.0), requests with 0.10.0 (the statuses built-differently and moved with 0.11.0), push with 0.13.0, outbox with 0.14.0, drag-select with 0.15.0, so pin a later commit for them, by its full SHA, the same way.
 
 npm 11 warns that `pwa-kit` has an install script (`prepare`, the build) not yet covered by `allowScripts`. Allow it
 with `npm install-scripts approve pwa-kit`, which adds an entry to your `package.json` keyed by the install line, for
@@ -253,9 +253,12 @@ startAppUpdates(
 );
 
 function UpdateBanner() {
-  const update = useUpdateState(); // 'none' | 'ready' | 'updating'
-  if (update === 'none') return null;
-  return <button onClick={applyUpdate} disabled={update === 'updating'}>{update === 'updating' ? 'Updating…' : 'Update ready'}</button>;
+  const update = useUpdateState(); // 'none' | 'ready' | 'updating' | 'stuck'
+  if (update === 'ready') return <button onClick={applyUpdate}>Update ready</button>;
+  if (update === 'updating') return <button disabled>Updating…</button>;
+  // tapped, and the old worker still holds the new one back: nothing to tap
+  if (update === 'stuck') return <p role="status">Close the app and open it again to finish the update.</p>;
+  return null;
 }
 // the service worker listens for {type:'SKIP_WAITING'} and calls self.skipWaiting()
 ```
