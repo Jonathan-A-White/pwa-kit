@@ -1,6 +1,6 @@
 // The changelog the app ships (changelog.json: an array, newest first, of { version, date, story, kind, text }):
 // what is new after a version, counted for the Update ready banner, and the link to CHANGELOG.md on GitHub.
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { compareVersions, fetchChangelog, githubAnchor, hasNewsSince, linkedVersion, parseChangelog, summarise, versionLink, versionsSince } from '../src/index.js';
 import { CHANGELOG } from './support/fixture.js';
 
@@ -143,17 +143,93 @@ describe('fetchChangelog', () => {
   it("reads changelog.json from the app's base URL with cache 'no-store', so a waiting update's list is the new build's", async () => {
     const fetchFn = answer(CHANGELOG);
     expect(await fetchChangelog('/lampas/', fetchFn)).toEqual(CHANGELOG);
-    expect(fetchFn).toHaveBeenCalledWith('/lampas/changelog.json', { cache: 'no-store' });
+    expect(fetchFn).toHaveBeenCalledWith('/lampas/changelog.json', { cache: 'no-store', signal: expect.any(AbortSignal) });
   });
 
   it('adds the slash a base URL lacks', async () => {
     const fetchFn = answer(CHANGELOG);
     await fetchChangelog('https://example.org/app', fetchFn);
-    expect(fetchFn).toHaveBeenCalledWith('https://example.org/app/changelog.json', { cache: 'no-store' });
+    expect(fetchFn).toHaveBeenCalledWith('https://example.org/app/changelog.json', { cache: 'no-store', signal: expect.any(AbortSignal) });
   });
 
   it('throws when the file is not there', async () => {
     await expect(fetchChangelog('/', answer([], false))).rejects.toThrow(/404/);
+  });
+
+  describe('a server that is slow to answer', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /** A request that never answers: it rejects only when its signal aborts, as the page's fetch does. */
+    const silent = () =>
+      vi.fn(
+        (_url: unknown, init?: RequestInit) =>
+          new Promise<Response>((_, reject) => {
+            init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+          }),
+      );
+
+    /** What the promise has come to so far, without waiting for it. */
+    const watch = (promise: Promise<unknown>) => {
+      const seen: { value?: unknown; error?: unknown } = {};
+      promise.then(
+        (value) => (seen.value = value),
+        (error) => (seen.error = error),
+      );
+      return seen;
+    };
+
+    it('aborts and rejects when no answer has begun within 10 s', async () => {
+      const fetchFn = silent();
+      const seen = watch(fetchChangelog('/lampas/', fetchFn));
+      await vi.advanceTimersByTimeAsync(9_999);
+      expect(seen.error).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(String(seen.error)).toContain('/lampas/changelog.json: no answer within 10 s');
+      expect(fetchFn.mock.calls[0][1]?.signal?.aborted).toBe(true);
+    });
+
+    it("does the same over the page's own fetch", async () => {
+      vi.stubGlobal('fetch', silent());
+      try {
+        const seen = watch(fetchChangelog('/'));
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(String(seen.error)).toContain('no answer within 10 s');
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('rejects all the same when the fetch passed in never heeds the signal', async () => {
+      const seen = watch(fetchChangelog('/', () => new Promise<Response>(() => {})));
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(String(seen.error)).toContain('no answer within 10 s');
+    });
+
+    it('never cuts off a slow body: the limit stops at the headers', async () => {
+      let signal: AbortSignal | null | undefined;
+      const fetchFn = async (_url: unknown, init?: RequestInit) => {
+        signal = init?.signal;
+        const json = () => new Promise((resolve) => setTimeout(() => resolve(CHANGELOG), 60_000));
+        return { ok: true, status: 200, json } as Response;
+      };
+      const seen = watch(fetchChangelog('/', fetchFn));
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(seen.value).toEqual(CHANGELOG);
+      expect(signal?.aborted).toBe(false);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it("leaves hasNewsSince rejecting, which app-update's judge takes as: offer the banner", async () => {
+      const fetchFn = silent();
+      const seen = watch(hasNewsSince(() => fetchChangelog('/', fetchFn))('0.5.8'));
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(String(seen.error)).toContain('no answer within 10 s');
+    });
   });
 });
 

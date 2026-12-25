@@ -153,10 +153,39 @@ export function versionLink({ repo, public: isPublic, version, listed }: Version
   return target === undefined ? file : `${file}#${githubAnchor(target)}`;
 }
 
-/** Reads changelog.json from the app's base URL. cache 'no-store': a waiting update's list is the new build's, not the cached one. */
+/**
+ * How long fetchChangelog waits for the server to begin answering (the headers) before it aborts the request and rejects.
+ * The body has no limit: a slow one that has begun to arrive is never cut off.
+ */
+export const CHANGELOG_ANSWER_LIMIT_MS = 10_000;
+
+/**
+ * The response to `url`, or a rejection (and the request aborted) when no headers have come within the limit. It rejects
+ * even if the app's own fetchFn drops the signal: app-update offers a waiting build only once the changelog read settles.
+ */
+async function beginWithin(url: string, fetchFn: typeof fetch): Promise<Response> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const overdue = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error(`${url}: no answer within ${CHANGELOG_ANSWER_LIMIT_MS / 1000} s`));
+      controller.abort();
+    }, CHANGELOG_ANSWER_LIMIT_MS);
+  });
+  try {
+    return await Promise.race([fetchFn(url, { cache: 'no-store', signal: controller.signal }), overdue]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Reads changelog.json from the app's base URL. cache 'no-store': a waiting update's list is the new build's, not the cached one.
+ * Rejects when no answer has begun within CHANGELOG_ANSWER_LIMIT_MS.
+ */
 export async function fetchChangelog(baseUrl: string, fetchFn: typeof fetch = (...args) => fetch(...args)): Promise<ChangelogEntry[]> {
   const url = `${baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`}changelog.json`;
-  const response = await fetchFn(url, { cache: 'no-store' });
+  const response = await beginWithin(url, fetchFn);
   if (!response.ok) throw new Error(`${url}: ${response.status}`);
   return parseChangelog(await response.json());
 }

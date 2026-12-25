@@ -402,7 +402,7 @@ describe('useChangelog', () => {
     render(<Probe fetchFn={fetchFn as unknown as typeof fetch} />);
     expect(screen.getByText('loading')).toBeTruthy();
     expect(await screen.findByText('7 lines')).toBeTruthy();
-    expect(fetchFn).toHaveBeenCalledWith('/app/changelog.json', { cache: 'no-store' });
+    expect(fetchFn).toHaveBeenCalledWith('/app/changelog.json', { cache: 'no-store', signal: expect.any(AbortSignal) });
   });
 
   it('stays null when the file cannot be read', async () => {
