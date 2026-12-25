@@ -2,8 +2,12 @@
 
 Newest first. Breaking changes come first in a release, each with its migration in one sentence.
 
-## Unreleased
+## 0.1.3 (2026-12-25)
 
+- Fixed: a changelog load that never answered never settled, so `pwa-kit/app-update` never offered that waiting build and no
+  'Update ready' showed (mw-6oxv6hp). `fetchChangelog`, and `useChangelog` through it, now aborts and rejects when no answer
+  has begun within 10 s; a slow body is never cut off. The request's options now carry a `signal` beside
+  `cache: 'no-store'`; a `fetch` the app passes should hand it on. Nothing else for an app to change: take the new pin.
 - Added: `hasNewsSince(read)`, the judge for `pwa-kit/app-update`'s `hasNewsSince` option, lifted from the copy Lampas and Postern each carried (mw-6ww.175.44).
   `read` returns the waiting build's changelog; a changelog that cannot be read rejects, and the banner is offered. Also exports the type `ReadChangelog`.
 
