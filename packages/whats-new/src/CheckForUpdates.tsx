@@ -1,6 +1,7 @@
 // CheckForUpdates: a button that asks the service worker for a new build: 'Checking…', then 'Up to date' or the
 // app's own Update ready (the node it passes as `updateReady`: its banner or button). 'Up to date' is said only when
-// the server was reached and had nothing new: offline, an unreachable server or no service worker never say it.
+// the server was reached and had nothing new: offline, an unreachable server or no service worker never say it. A server
+// that stays silent ends the check too: update() and the fetch each have a time limit.
 import { useState, type ReactNode } from 'react';
 import { DEFAULT_CHECK_LABELS, type CheckLabels } from './labels.js';
 
@@ -33,6 +34,15 @@ export interface CheckForUpdatesProps {
 
 type Phase = 'idle' | 'checking' | 'upToDate' | 'ready' | 'failed' | 'unavailable';
 
+/** How long update() may take to settle before the check is said to have failed; what it answers later is not heard. */
+const UPDATE_LIMIT_MS = 30_000;
+
+/**
+ * How long the server may take to begin answering (the headers) for the worker's script before the fetch is aborted and the
+ * check is said to have failed.
+ */
+const SERVER_ANSWER_LIMIT_MS = 10_000;
+
 /** How long a build found while checking may take to install before the answer is given from what is waiting. */
 const INSTALL_WAIT_MS = 30_000;
 
@@ -43,13 +53,31 @@ async function currentRegistration(): Promise<UpdateRegistration | null> {
 
 const offline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
 
+/** `pending`, or a rejection once `limitMs` has passed with it unsettled (`giveUp` is then called). */
+async function within<T>(pending: Promise<T>, limitMs: number, giveUp?: () => void): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const overdue = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error(`no answer within ${limitMs / 1000} s`));
+      giveUp?.();
+    }, limitMs);
+  });
+  try {
+    return await Promise.race([pending, overdue]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Throws unless the server answers for the worker's script: update() resolves offline, so it proves nothing alone. */
 async function reachServer(registration: UpdateRegistration, fetchFn: typeof fetch | undefined): Promise<void> {
   if (offline()) throw new Error('offline');
   const url = registration.active?.scriptURL;
   const get = fetchFn ?? (typeof fetch === 'function' ? fetch : undefined);
   if (!url || !get) return;
-  const answer = await get(url, { cache: 'no-store' });
+  // Raced, not only aborted: a fetch of the app's own may drop the signal.
+  const controller = new AbortController();
+  const answer = await within(get(url, { cache: 'no-store', signal: controller.signal }), SERVER_ANSWER_LIMIT_MS, () => controller.abort());
   if (!answer.ok) throw new Error(`server answered ${answer.status}`);
 }
 
@@ -84,7 +112,7 @@ export function CheckForUpdates({ registration, updateReady, onUpdateReady, labe
         return;
       }
       if (offline()) throw new Error('offline');
-      await reg.update();
+      await within(reg.update(), UPDATE_LIMIT_MS);
       await installed(reg);
       if (reg.waiting) {
         setPhase('ready');

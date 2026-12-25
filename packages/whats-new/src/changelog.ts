@@ -161,7 +161,7 @@ export const CHANGELOG_ANSWER_LIMIT_MS = 10_000;
 
 /**
  * The response to `url`, or a rejection (and the request aborted) when no headers have come within the limit. It rejects
- * even if the app's own fetchFn drops the signal: app-update offers a waiting build only once the changelog read settles.
+ * even if the app's own fetchFn drops the signal: app-update holds a waiting build back while the changelog read is unsettled.
  */
 async function beginWithin(url: string, fetchFn: typeof fetch): Promise<Response> {
   const controller = new AbortController();

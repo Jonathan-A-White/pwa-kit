@@ -352,7 +352,7 @@ describe('CheckForUpdates', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Check for updates' }));
       expect(await screen.findByText("Couldn't check")).toBeTruthy();
       expect(screen.queryByText('Up to date')).toBeNull();
-      expect(fetchFn).toHaveBeenCalledWith('https://app.example/sw.js', { cache: 'no-store' });
+      expect(fetchFn).toHaveBeenCalledWith('https://app.example/sw.js', { cache: 'no-store', signal: expect.any(AbortSignal) });
     });
 
     it('says could not check when the server answers with an error', async () => {
@@ -376,6 +376,86 @@ describe('CheckForUpdates', () => {
       render(<CheckForUpdates registration={regAt({})} fetch={fetchFn as unknown as typeof fetch} updateReady={<span>Update ready</span>} />);
       fireEvent.click(screen.getByRole('button', { name: 'Check for updates' }));
       expect(await screen.findByText('Update ready')).toBeTruthy();
+    });
+  });
+
+  // mw-d2lhw33: a server that never answers left the button on 'Checking…', disabled, for ever
+  describe('a server that stays silent', () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    const after = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    const press = () => act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Check for updates' })));
+    const stillChecking = () => expect(screen.getByRole('button', { name: 'Checking…' })).toHaveProperty('disabled', true);
+    const couldNotCheck = () => {
+      expect(screen.getByText("Couldn't check")).toBeTruthy();
+      expect(screen.queryByText('Up to date')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Check for updates' })).toHaveProperty('disabled', false);
+    };
+    const regAt = () =>
+      ({ waiting: null, installing: null, active: { scriptURL: 'https://app.example/sw.js' }, update: vi.fn(async () => {}) }) as unknown as UpdateRegistration;
+
+    it("aborts the worker's script fetch after 10 s with no headers, and says it could not check", async () => {
+      let signal: AbortSignal | null | undefined;
+      const fetchFn = vi.fn(
+        (_url: string, init?: RequestInit) =>
+          new Promise<Response>((_, reject) => {
+            signal = init?.signal;
+            signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+          }),
+      );
+      render(<CheckForUpdates registration={regAt()} fetch={fetchFn as unknown as typeof fetch} />);
+      await press();
+      await after(9_999);
+      stillChecking();
+      expect(signal?.aborted).toBe(false);
+      await after(1);
+      couldNotCheck();
+      expect(signal?.aborted).toBe(true);
+    });
+
+    it('says it could not check after 10 s when the fetch ignores the signal, and a later answer changes nothing', async () => {
+      let answer: (response: Response) => void = () => {};
+      const fetchFn = vi.fn(() => new Promise<Response>((resolve) => (answer = resolve)));
+      render(<CheckForUpdates registration={regAt()} fetch={fetchFn as unknown as typeof fetch} />);
+      await press();
+      await after(9_999);
+      stillChecking();
+      await after(1);
+      couldNotCheck();
+      await act(async () => answer({ ok: true, status: 200 } as Response));
+      couldNotCheck();
+    });
+
+    it('says it could not check when update() has not settled within 30 s', async () => {
+      const { reg } = fakeRegistration();
+      render(<CheckForUpdates registration={reg} />);
+      await press();
+      await after(29_999);
+      stillChecking();
+      await after(1);
+      couldNotCheck();
+    });
+
+    it('stays failed when update() resolves after its limit', async () => {
+      const onUpdateReady = vi.fn();
+      const { reg, finish } = fakeRegistration({});
+      render(<CheckForUpdates registration={reg} updateReady={<span>Update ready</span>} onUpdateReady={onUpdateReady} />);
+      await press();
+      await after(30_000);
+      await act(async () => finish());
+      couldNotCheck();
+      expect(screen.queryByText('Update ready')).toBeNull();
+      expect(onUpdateReady).not.toHaveBeenCalled();
+    });
+
+    it('leaves no timer behind once the server has answered', async () => {
+      const fetchFn = vi.fn(async () => ({ ok: true, status: 200 }) as Response);
+      render(<CheckForUpdates registration={regAt()} fetch={fetchFn as unknown as typeof fetch} />);
+      await press();
+      await after(0);
+      expect(screen.getByText('Up to date')).toBeTruthy();
+      expect(vi.getTimerCount()).toBe(0);
     });
   });
 
