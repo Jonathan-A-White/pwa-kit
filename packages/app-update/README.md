@@ -102,7 +102,8 @@ startAppUpdates(deps, {
 ```
 
 `hasNewsSince` may answer now or return a promise (an app may read the waiting build's changelog fresh from the server).
-It is asked once per waiting build.
+It is asked once per waiting build, and a promise has 30 s to settle: after that the build is offered, and what the promise
+says later is ignored.
 
 - `false`: the build is never offered (the state stays `'none'`). It takes over at start-up, or the next time the app is
   hidden, never while the person uses it, and the page then reloads once the new worker has taken control, so it does not
@@ -110,8 +111,8 @@ It is asked once per waiting build.
   the next hide instead; if the person came back before the worker took control, nothing reloads. A take-over that did not
   happen (the worker was held) is asked for again at the next hide.
 - `true`: the build is offered as above.
-- A rejection, a throw, or an answer that is not a boolean (`null`, `undefined`): the news cannot be judged, so the build is
-  offered. A build is never taken over quietly on a judge that could not answer.
+- A rejection, a throw, an answer that is not a boolean (`null`, `undefined`), or no answer within 30 s: the news cannot be
+  judged, so the build is offered. A build is never taken over quietly on a judge that could not answer.
 
 Without `hasNewsSince` the quiet take-over is off and every waiting build is offered (`version` alone does nothing).
 

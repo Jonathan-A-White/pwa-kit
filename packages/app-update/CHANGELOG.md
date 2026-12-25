@@ -2,6 +2,13 @@
 
 Newest first. Breaking changes come first in a release, each with its migration in one sentence.
 
+## 0.3.2 (2026-12-25)
+
+- Fixed: a `hasNewsSince` promise that never settled (a changelog whose body stalls, or an app's own read with no time limit)
+  meant that build was never offered and no 'Update ready' showed (mw-d2lhw33). After 30 s the build is offered, as on a
+  rejection; an answer that comes later changes nothing, so a late `false` never takes the page over quietly. Nothing for an
+  app to change: take the new pin.
+
 ## 0.3.1 (2026-12-23)
 
 - Fixed: in a second window showing 'Update ready', a tap did nothing once the first window's tap had taken the build over,

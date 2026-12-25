@@ -19,6 +19,14 @@ Each library keeps its own changelog; this one records the repo's releases and p
 - [@pwa-kit/outbox](packages/outbox/CHANGELOG.md)
 - [@pwa-kit/drag-select](packages/drag-select/CHANGELOG.md)
 
+## 0.16.3 (2026-12-25, not yet tagged)
+
+- Fixed: `pwa-kit/whats-new`: a server that never answered left **Check for updates** on 'Checking…', disabled, for good; the check
+  now says it could not check after 10 s with no answer from the server, or 30 s with `update()` unsettled (mw-d2lhw33).
+- Fixed: `pwa-kit/app-update`: a `hasNewsSince` that never settled meant no 'Update ready' for that build; after 30 s the build
+  is offered (mw-d2lhw33).
+- Package versions: whats-new 0.1.4, app-update 0.3.2; the others as in 0.16.2.
+
 ## 0.16.2 (2026-12-25, not yet tagged)
 
 - Fixed: `pwa-kit/whats-new`: a changelog load that never answered meant no 'Update ready' for that version; `fetchChangelog` now gives up

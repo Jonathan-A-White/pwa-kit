@@ -2,6 +2,14 @@
 
 Newest first. Breaking changes come first in a release, each with its migration in one sentence.
 
+## 0.1.4 (2026-12-25)
+
+- Fixed: `<CheckForUpdates>` stayed on 'Checking…', disabled, for good when the server never answered or `registration.update()`
+  never settled (mw-d2lhw33). The worker's script fetch is now aborted when no headers have come within 10 s, and `update()`
+  has 30 s; either way it says it could not check and the button is live again, and a later answer changes nothing. The
+  fetch's options now carry a `signal` beside `cache: 'no-store'`; a `fetch` the app passes should hand it on. Nothing else
+  for an app to change: take the new pin.
+
 ## 0.1.3 (2026-12-25)
 
 - Fixed: a changelog load that never answered never settled, so `pwa-kit/app-update` never offered that waiting build and no
