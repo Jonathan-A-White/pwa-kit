@@ -312,3 +312,67 @@ describe('the quiet take-over', () => {
     expect(worker.messages).toEqual([]);
   });
 });
+
+// mw-d2lhw33: a news read that never settled meant no 'Update ready' for that build
+describe('a news judge that stays silent', () => {
+  const silent = () => {
+    let answer!: (news: boolean) => void;
+    const hasNewsSince = () => new Promise<boolean>((resolve) => (answer = resolve));
+    return { hasNewsSince, answer: (news: boolean) => answer(news) };
+  };
+
+  it('offers the build once 30 s have passed with no answer, and not before', async () => {
+    const worker = waitingWorker();
+    start({ version: '1.0.0', hasNewsSince: silent().hasNewsSince });
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(getUpdateState()).toBe('none');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(getUpdateState()).toBe('ready');
+    setVisibility('hidden');
+    expect(worker.messages).toEqual([]);
+  });
+
+  it.each([false, true])('a %s that comes after the limit changes nothing: the offer stands, no quiet take-over', async (news) => {
+    const worker = waitingWorker();
+    const judge = silent();
+    start({ version: '1.0.0', hasNewsSince: judge.hasNewsSince });
+    await vi.advanceTimersByTimeAsync(30_000);
+    judge.answer(news);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(getUpdateState()).toBe('ready');
+    setVisibility('hidden');
+    expect(worker.messages).toEqual([]);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('an answer in time clears the limit', async () => {
+    waitingWorker();
+    const judge = silent();
+    start({ version: '1.0.0', hasNewsSince: judge.hasNewsSince });
+    // the 30-minute check, and the limit on the judge
+    expect(vi.getTimerCount()).toBe(2);
+    judge.answer(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(getUpdateState()).toBe('ready');
+    expect(vi.getTimerCount()).toBe(1);
+  });
+
+  it('stop() leaves no timer behind', () => {
+    waitingWorker();
+    const updates = start({ version: '1.0.0', hasNewsSince: silent().hasNewsSince });
+    updates.stop();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('a newer build that takes the waiting place gets the whole limit, and the old limit is gone', async () => {
+    start({ version: '1.0.0', hasNewsSince: silent().hasNewsSince });
+    registration.install(new FakeWorker());
+    await vi.advanceTimersByTimeAsync(20_000);
+    registration.install(new FakeWorker());
+    expect(vi.getTimerCount()).toBe(2);
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(getUpdateState()).toBe('none');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(getUpdateState()).toBe('ready');
+  });
+});

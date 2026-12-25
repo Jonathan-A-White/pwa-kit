@@ -12,7 +12,8 @@
 // offered: it takes over quietly at start-up, or when the app is hidden, never while the person uses it. The page then
 // reloads, at start-up or while hidden; a take-over that landed while the person was looking reloads at the next hide, so the
 // page does not run the old build under the new worker until the next cold start. A take-over that did not happen is asked
-// for again at the next hide. When the judge cannot answer (it rejects, or says nothing) the build is offered.
+// for again at the next hide. When the judge cannot answer (it rejects, says nothing, or has not settled within
+// NEWS_ANSWER_LIMIT_MS) the build is offered, and what it says later is not heard.
 //
 // The browser holds the new worker back while the old one still has an event in flight, whatever the new one was told. The
 // patience's reload then opens the old build with the same worker still waiting. So the tap is remembered in the session
@@ -26,6 +27,9 @@ export const UPDATE_CHECK_EVERY_MS = 30 * 60_000;
 
 /** How long a tap waits for the new worker to take over before the page reloads anyway. */
 export const TAKE_OVER_PATIENCE_MS = 10_000;
+
+/** How long the news judge's promise may take to settle before the build is offered; a later answer changes nothing. */
+export const NEWS_ANSWER_LIMIT_MS = 30_000;
 
 /** Where a tap is remembered across a reload; the value is the version that ran when it was made. */
 const TAPPED_KEY = 'pwa-kit:app-update:tapped';
@@ -64,9 +68,9 @@ export interface AppUpdateOptions {
    * Whether the app's changelog has news for the person since `version`, now or as a promise (the app may read the waiting
    * build's changelog fresh from the server). Given, a waiting build for which it says false is never offered: it takes over
    * quietly at start-up, or when the app is hidden, and the page reloads at start-up or while hidden (at the next hide if the
-   * take-over landed while the person was looking). A rejection, a throw or an answer that is not a boolean means the news
-   * cannot be judged: the build is offered, never taken over quietly. Asked once per waiting build. Not given, the quiet
-   * take-over is off and every waiting build is offered.
+   * take-over landed while the person was looking). A rejection, a throw, an answer that is not a boolean or a promise still
+   * unsettled after 30 s means the news cannot be judged: the build is offered, never taken over quietly, whatever the promise
+   * says later. Asked once per waiting build. Not given, the quiet take-over is off and every waiting build is offered.
    */
   hasNewsSince?: (version: string) => boolean | Promise<boolean>;
 }
@@ -161,6 +165,8 @@ export function startAppUpdates(
   let reloadWhenHidden = false;
   // The worker the news judge was asked about, never asked twice.
   let judged: WorkerLike | undefined;
+  // The limit on the judge's promise for that worker.
+  let judging: ReturnType<typeof setTimeout> | undefined;
   const atStart = registration.waiting;
   // The worker a tap in an earlier page was for, still held back by the old one.
   let stuck: WorkerLike | undefined;
@@ -202,6 +208,8 @@ export function startAppUpdates(
   const judge = (worker: WorkerLike) => {
     if (judged === worker) return;
     judged = worker;
+    // The worker asked about before is waiting no more: its limit goes with it.
+    clearTimeout(judging);
     if (!hasNewsSince) return offer();
     let answer: boolean | Promise<boolean>;
     try {
@@ -210,10 +218,17 @@ export function startAppUpdates(
       return offer();
     }
     if (typeof answer === 'object' && answer !== null && typeof answer.then === 'function') {
-      answer.then(
-        (news) => decide(worker, news),
-        () => decide(worker, undefined),
-      );
+      // Once only, whichever comes first: the answer or the limit.
+      let settled = false;
+      const settle = (news: unknown) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(limit);
+        decide(worker, news);
+      };
+      const limit = setTimeout(() => settle(undefined), NEWS_ANSWER_LIMIT_MS);
+      judging = limit;
+      answer.then(settle, () => settle(undefined));
     } else decide(worker, answer);
   };
 
@@ -334,6 +349,7 @@ export function startAppUpdates(
       document.removeEventListener('visibilitychange', onVisibility);
       clearInterval(every);
       clearTimeout(patience);
+      clearTimeout(judging);
       if (active === updates) {
         active = undefined;
         asked = false;
