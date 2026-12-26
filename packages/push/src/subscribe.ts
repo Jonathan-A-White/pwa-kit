@@ -111,6 +111,22 @@ function browserSupports(): boolean {
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
+/** How long a call waits for the service worker registration: `navigator.serviceWorker.ready` never settles where no worker is registered. */
+const REGISTRATION_LIMIT_MS = 10_000;
+
+/** `pending`, or a rejection once `limitMs` has passed with it unsettled. */
+async function within<T>(pending: Promise<T>, limitMs: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const overdue = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`no answer within ${limitMs / 1000} s`)), limitMs);
+  });
+  try {
+    return await Promise.race([pending, overdue]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function createPush(options: PushOptions): Push {
   const words: PushWords = { ...DEFAULT_WORDS, ...options.words };
   const paths = {
@@ -124,6 +140,8 @@ export function createPush(options: PushOptions): Push {
     const worker = globals().navigator?.serviceWorker;
     return worker ? worker.ready : Promise.reject(new Error('no service worker'));
   });
+  // Every call takes the registration from here, so none waits for ever; one that comes later is dropped.
+  const registered = (): Promise<RegistrationLike> => within(registration(), REGISTRATION_LIMIT_MS);
   let vapid = options.vapidPublicKey;
 
   const at = (state: PushState, line: string): PushStatus => ({ state, line });
@@ -148,7 +166,7 @@ export function createPush(options: PushOptions): Push {
     if (permission === 'denied') return denied();
     if (permission !== 'granted') return off();
     try {
-      return (await (await registration()).pushManager.getSubscription()) ? on() : off();
+      return (await (await registered()).pushManager.getSubscription()) ? on() : off();
     } catch {
       return off();
     }
@@ -167,7 +185,7 @@ export function createPush(options: PushOptions): Push {
     const key = await vapidKey();
     let subscription: SubscriptionLike;
     try {
-      subscription = await (await registration()).pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToBytes(key) });
+      subscription = await (await registered()).pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToBytes(key) });
     } catch {
       throw new PushError(words.subscribeFailed);
     }
@@ -188,7 +206,7 @@ export function createPush(options: PushOptions): Push {
     if (!supported()) return unsupported();
     let subscription: SubscriptionLike | null = null;
     try {
-      subscription = await (await registration()).pushManager.getSubscription();
+      subscription = await (await registered()).pushManager.getSubscription();
     } catch {
       return off();
     }

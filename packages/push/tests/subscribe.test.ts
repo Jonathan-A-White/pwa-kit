@@ -1,7 +1,7 @@
 // The push subscription, with a fake PushManager, a fake permission and a fake backend: nothing here touches a network or a browser.
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_WORDS, PushError, createPush } from '../src/index.js';
-import type { PushOptions, PushWords } from '../src/index.js';
+import type { PushOptions, PushWords, RegistrationLike } from '../src/index.js';
 
 const PUBLIC_KEY_HEX = '02' + 'ab'.repeat(32);
 // 65 bytes of a P-256 point as base64url, as a backend's VAPID key is.
@@ -240,6 +240,88 @@ describe('unsubscribe', () => {
     const status = await t.push.unsubscribe();
     expect(status.state).toBe('off');
     expect(t.calls).toEqual([]);
+  });
+});
+
+// With no worker registered `navigator.serviceWorker.ready` never settles: a tap on Notify me stayed busy for ever.
+describe('a registration that never comes', () => {
+  const LIMIT_MS = 10_000;
+  const never = (): Promise<RegistrationLike> => new Promise(() => {});
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  /** What a call has come to so far, without waiting for it. */
+  function watch(pending: Promise<unknown>) {
+    const seen: { answer?: unknown; error?: unknown } = {};
+    void pending.then(
+      (answer) => (seen.answer = answer),
+      (error: unknown) => (seen.error = error),
+    );
+    return seen;
+  }
+
+  it("status() waits up to the limit, then reads 'off'", async () => {
+    const t = setup({ permission: 'granted', registration: never });
+    const seen = watch(t.push.status());
+    await vi.advanceTimersByTimeAsync(LIMIT_MS - 1);
+    expect(seen).toEqual({});
+    await vi.advanceTimersByTimeAsync(1);
+    expect(seen.answer).toEqual({ state: 'off', line: DEFAULT_WORDS.off });
+  });
+
+  it('the same on the default, navigator.serviceWorker.ready', async () => {
+    vi.stubGlobal('navigator', { serviceWorker: { ready: never() } });
+    const t = setup({ permission: 'granted', registration: undefined });
+    const seen = watch(t.push.status());
+    await vi.advanceTimersByTimeAsync(LIMIT_MS);
+    expect(seen.answer).toEqual({ state: 'off', line: DEFAULT_WORDS.off });
+  });
+
+  it('subscribe() throws the plain line at the limit, and posts nothing', async () => {
+    const t = setup({ permission: 'granted', registration: never });
+    const seen = watch(t.push.subscribe());
+    await vi.advanceTimersByTimeAsync(LIMIT_MS);
+    expect(seen.error).toBeInstanceOf(PushError);
+    expect((seen.error as PushError).message).toBe(DEFAULT_WORDS.subscribeFailed);
+    expect(t.calls).toEqual([]);
+  });
+
+  it("unsubscribe() reads 'off' at the limit", async () => {
+    const t = setup({ permission: 'granted', registration: never });
+    const seen = watch(t.push.unsubscribe());
+    await vi.advanceTimersByTimeAsync(LIMIT_MS);
+    expect(seen.answer).toEqual({ state: 'off', line: DEFAULT_WORDS.off });
+    expect(t.calls).toEqual([]);
+  });
+
+  it('makes no subscription on a registration that comes after the limit', async () => {
+    let arrive: (registration: RegistrationLike) => void = () => {};
+    const late = new Promise<RegistrationLike>((resolve) => (arrive = resolve));
+    const t = setup({ permission: 'granted', registration: () => late });
+    const seen = watch(t.push.subscribe());
+    await vi.advanceTimersByTimeAsync(LIMIT_MS);
+    arrive(t.registration);
+    await vi.advanceTimersByTimeAsync(LIMIT_MS);
+    expect(seen.error).toBeInstanceOf(PushError);
+    expect(t.state.subscribeCalls).toEqual([]);
+    expect(t.calls).toEqual([]);
+  });
+
+  it('leaves no timer behind when the registration answers in time', async () => {
+    const t = setup({ permission: 'granted' });
+    await t.push.subscribe();
+    expect(vi.getTimerCount()).toBe(0);
+    await t.push.status();
+    expect(vi.getTimerCount()).toBe(0);
+    await t.push.unsubscribe();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(t.state.unsubscribed).toBe(1);
   });
 });
 
