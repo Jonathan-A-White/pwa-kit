@@ -19,6 +19,12 @@ Each library keeps its own changelog; this one records the repo's releases and p
 - [@pwa-kit/outbox](packages/outbox/CHANGELOG.md)
 - [@pwa-kit/drag-select](packages/drag-select/CHANGELOG.md)
 
+## 0.16.4 (2026-12-26, not yet tagged)
+
+- Fixed: `pwa-kit/push`: with no service worker registered, a tap on Notify me stayed busy for ever; `status()`, `subscribe()` and
+  `unsubscribe()` now wait at most 10 s for the registration (mw-xiqohhq).
+- Package versions: push 0.1.1; the others as in 0.16.3.
+
 ## 0.16.3 (2026-12-25, not yet tagged)
 
 - Fixed: `pwa-kit/whats-new`: a server that never answered left **Check for updates** on 'Checking…', disabled, for good; the check

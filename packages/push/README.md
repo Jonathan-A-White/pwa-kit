@@ -87,7 +87,9 @@ Screen first. Permission must be asked from a tap: call `subscribe()` from a but
 ## Account-scoped registrations
 
 `subscribe()` subscribes on `navigator.serviceWorker.ready` unless the app passes `registration: () => Promise<registration>`. An app with a
-push-only registration per account (Postern's) passes that account's.
+push-only registration per account (Postern's) passes that account's. Each call waits at most 10 s for the
+registration, the default or the app's own, and past that does what it does when the registration cannot be had: `status()` and
+`unsubscribe()` answer `off`, and `subscribe()` throws the `subscribeFailed` line.
 
 ## Testing an app that uses it
 

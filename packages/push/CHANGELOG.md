@@ -2,6 +2,12 @@
 
 Newest first. Breaking changes come first in a release, each with its migration in one sentence.
 
+## 0.1.1 (2026-12-26)
+
+- Fixed: with no service worker registered, `status()`, `subscribe()` and `unsubscribe()` waited for ever, so a Notify me button
+  stayed busy. Each now waits at most 10 s for the registration, then does what it does when the registration cannot be had:
+  `status()` and `unsubscribe()` answer `off`, `subscribe()` throws the `subscribeFailed` line (mw-xiqohhq).
+
 ## 0.1.0 (2026-10-30)
 
 - New: `createPush` with `subscribe()`, `unsubscribe()` and `status()`: Notify me on a phone. The permission is asked in plain words
