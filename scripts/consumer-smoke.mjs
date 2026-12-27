@@ -1,6 +1,6 @@
 // The consumer smoke test: installs pwa-kit the way an app does, `npm install git+file://<a fresh clone>`,
 // into a scratch directory, and checks from there what a git install must deliver:
-//   - the exports map names the nineteen entry points (and package.json), nothing else;
+//   - the exports map names the twenty entry points (and package.json), nothing else;
 //   - 'pwa-kit/tips' imports, keeps a dismissal through an injected storage, and its import graph reaches no other
 //     pwa-kit library;
 //   - 'pwa-kit/whats-new' renders with the React the app installs, its styles.css is packed, and its import graph
@@ -29,7 +29,10 @@
 //     pwa-kit library;
 //   - 'pwa-kit/drag-select' picks the run between a held row and another either way, runs the hold machine from hold to drag to release,
 //     speeds the edge scroll by the finger's depth in the zone and binds usePickedRange with the app's React; its import graph reaches no
-//     other pwa-kit library.
+//     other pwa-kit library;
+//   - 'pwa-kit/test-reached' runs, in a small git repository and with the typescript the app installs, the very script its README shows:
+//     --list picks by an import and a named file, a run starts vitest once a stage, and disagreements() is empty for the config that
+//     goes with it; its import graph reaches no other pwa-kit library.
 // The "fresh clone" is the working tree as it stands (tracked and untracked files, minus what git ignores),
 // committed into a scratch repository, so an edit not yet committed is smoke-tested too.
 // Run: npm run smoke   (needs the network or a warm npm cache: the install runs the build with devDependencies)
@@ -67,7 +70,7 @@ try {
   run('npm', ['install', '--no-audit', '--no-fund', `git+file://${clone}`], app, { timeout: 480_000 });
   const installed = join(app, 'node_modules', 'pwa-kit');
 
-  // The exports map names the nineteen entry points (and package.json), nothing else: no deep imports.
+  // The exports map names the twenty entry points (and package.json), nothing else: no deep imports.
   const entries = Object.keys(JSON.parse(readFileSync(join(installed, 'package.json'), 'utf-8')).exports).sort();
   const expected = [
     './alive',
@@ -86,12 +89,13 @@ try {
     './tap',
     './tap/testing',
     './test-preset',
+    './test-reached',
     './tips',
     './whats-new',
     './whats-new/styles.css',
   ];
   if (JSON.stringify(entries) !== JSON.stringify(expected)) throw new Error('exports: ' + entries.join(', '));
-  console.log('the exports map names the nineteen entry points');
+  console.log('the exports map names the twenty entry points');
 
   // Each library stands alone: walk an installed entry point's import graph and fail on any other pwa-kit library.
   const specifier = /\b(?:import|export)\s[^'"`;]*?\bfrom\s*['"]([^'"]+)['"]|\bimport\s*['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
@@ -533,6 +537,54 @@ console.log('pwa-kit/drag-select imports');
 `,
   );
   console.log(run('node', ['drag-select.mjs'], app).trim());
+  // 16. 'pwa-kit/test-reached' with the app's own typescript: the script its README shows, as it stands there, in a git repository with
+  // a made-up app and a stand-in for vitest that notes what it is run with.
+  for (const file of ['index.js', 'reach.js', 'pick.js', 'run.js', 'agree.js', 'config.js', 'index.d.ts']) {
+    if (!existsSync(join(installed, 'packages/test-reached/dist', file))) throw new Error(`packages/test-reached/dist/${file} is not packed`);
+  }
+  standsAlone('packages/test-reached/dist/index.js');
+  run('npm', ['install', '--no-audit', '--no-fund', 'typescript@5'], app, { timeout: 480_000 });
+  const shown = /```ts\n(\/\/ scripts\/test-reached\.ts[\s\S]*?)```/.exec(readFileSync(join(root, 'packages/test-reached/README.md'), 'utf-8'))[1];
+  const small = join(app, 'small');
+  const made = {
+    'scripts/test-reached.ts': shown,
+    'scripts/tests/smoke.txt': 'tests/unit/opens.test.ts\n',
+    'scripts/tests/failed-before.txt': '',
+    'src/a.ts': 'export const a = 1;\n',
+    'tests/setup.ts': '',
+    'tests/unit/opens.test.ts': '',
+    'tests/unit/a.test.ts': "import '../../src/a';\n",
+    'tests/unit/page.test.ts': "readFileSync('docs/page.md');\n",
+    'docs/page.md': '# page\n',
+    '.gitignore': 'node_modules\n*.mjs\nruns.log\n',
+    'node_modules/vitest/vitest.mjs': "import { appendFileSync } from 'node:fs';\nappendFileSync('runs.log', process.argv.slice(2).join(' ') + '\\n');\n",
+    'build.mjs': `import { readFileSync, writeFileSync } from 'node:fs';
+import ts from 'typescript';
+const { outputText } = ts.transpileModule(readFileSync('scripts/test-reached.ts', 'utf8'), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } });
+writeFileSync('scripts/test-reached.mjs', outputText);
+`,
+    'agree.mjs': `import { disagreements } from 'pwa-kit/test-reached';
+import { reached } from './scripts/test-reached.mjs';
+const test = { include: ['tests/unit/**/*.test.{ts,tsx}', 'features/steps/**/*.steps.{ts,tsx}'], setupFiles: './tests/setup.ts' };
+const said = [disagreements(reached, { test }), disagreements(reached, { test: { ...test, setupFiles: './tests/other.ts' } })];
+if (said[0].length !== 0 || said[1].length !== 1) throw new Error('disagreements: ' + JSON.stringify(said));
+`,
+  };
+  for (const [path, text] of Object.entries(made)) {
+    mkdirSync(dirname(join(small, path)), { recursive: true });
+    writeFileSync(join(small, path), text);
+  }
+  run('git', ['init', '-q', '-b', 'main'], small);
+  run('node', ['build.mjs'], small);
+  const list = run('node', ['scripts/test-reached.mjs', 'src/a.ts', 'docs/page.md', '--list'], small);
+  for (const line of ['3 of 3 test files', 'tests/unit/a.test.ts  imports src/a.ts', 'tests/unit/page.test.ts  reads docs/page.md']) {
+    if (!list.includes(line)) throw new Error(`test-reached --list: no '${line}' in\n${list}`);
+  }
+  run('node', ['scripts/test-reached.mjs', 'src/a.ts'], small);
+  const ran = readFileSync(join(small, 'runs.log'), 'utf-8');
+  if (ran !== 'run tests/unit/opens.test.ts\nrun tests/unit/a.test.ts\n') throw new Error('test-reached ran:\n' + ran);
+  run('node', ['agree.mjs'], small);
+  console.log('pwa-kit/test-reached imports');
   console.log('consumer smoke test passed');
 } catch (err) {
   console.error(String(err?.stderr ?? '') || err);
