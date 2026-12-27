@@ -18,6 +18,14 @@ Each library keeps its own changelog; this one records the repo's releases and p
 - [@pwa-kit/push](packages/push/CHANGELOG.md)
 - [@pwa-kit/outbox](packages/outbox/CHANGELOG.md)
 - [@pwa-kit/drag-select](packages/drag-select/CHANGELOG.md)
+- [@pwa-kit/test-reached](packages/test-reached/CHANGELOG.md)
+
+## 0.17.0 (2026-12-27, not yet tagged)
+
+- New: `pwa-kit/test-reached`, for an app's script and never for a page: `npm run test:reached -- <changed files>` runs the tests a change
+  can reach, in three stages, smoke first, a red one stopping the next; `disagreements()` tells an app's test where its settings and
+  its vitest config part (mw-svhwiaj.49). `typescript` is a new optional peer, for this entry point alone.
+- Package versions: test-reached 0.1.0; the others as in 0.16.4.
 
 ## 0.16.4 (2026-12-26, not yet tagged)
 
