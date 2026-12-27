@@ -7,6 +7,17 @@ end and the next one is not started.
 It is for a script, never for a page: it needs node, git and the app's own `typescript` (an optional peer, 5 or later, which it parses
 with) and `vitest`. Nothing else in pwa-kit imports it.
 
+<!-- toc -->
+
+- [Install](#install)
+- [The script an app writes](#the-script-an-app-writes)
+- [The settings](#the-settings)
+- [What it runs](#what-it-runs)
+- [Keep the settings true](#keep-the-settings-true)
+- [The pieces](#the-pieces)
+
+<!-- /toc -->
+
 ## Install
 
 From GitHub, by pinned commit (there is no registry; `prepare` builds the libraries on install). The repo's
