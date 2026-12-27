@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { pick, replayReport, runStages, testReached, type Landing, type ReachedConfig } from '../src/index.js';
 import { CONFIG, FILES, textsOf, treeOf } from './made-up.js';
 
@@ -111,6 +111,9 @@ process.exit(files.some((f) => f === process.env.RED) ? 1 : 0);
     commit('first');
   }, HOOK_MS);
   afterAll(() => rmSync(root, { recursive: true, force: true }), HOOK_MS);
+  // the gate that runs this file may set it, and it adds a flag to each run
+  beforeEach(() => void vi.stubEnv('MW_TIMING', ''));
+  afterEach(() => void vi.unstubAllEnvs());
 
   it('--list prints the files and why, and runs nothing', async () => {
     const { code, text } = await ask(['src/a.ts', '--list']);
@@ -134,6 +137,13 @@ process.exit(files.some((f) => f === process.env.RED) ? 1 : 0);
     expect(red.code).toBe(1);
     expect(runs()).toHaveLength(2);
     expect(red.text).toContain('2 test files of the later stages were not run');
+  });
+
+  it('under MW_TIMING, a stage the vitest config leaves empty is no failure', async () => {
+    rmSync(join(root, 'runs.log'), { force: true });
+    vi.stubEnv('MW_TIMING', 'skip');
+    expect((await ask(['notes/unread.md'])).code).toBe(0);
+    expect(runs().map((r) => r.files)).toEqual([['run', '--passWithNoTests', 'tests/unit/names.test.ts']]);
   });
 
   it('compares package.json with where the branch left main, or with --base', async () => {

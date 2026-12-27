@@ -580,7 +580,7 @@ if (said[0].length !== 0 || said[1].length !== 1) throw new Error('disagreements
   for (const line of ['3 of 3 test files', 'tests/unit/a.test.ts  imports src/a.ts', 'tests/unit/page.test.ts  reads docs/page.md']) {
     if (!list.includes(line)) throw new Error(`test-reached --list: no '${line}' in\n${list}`);
   }
-  run('node', ['scripts/test-reached.mjs', 'src/a.ts'], small);
+  run('node', ['scripts/test-reached.mjs', 'src/a.ts'], small, { env: { ...process.env, MW_TIMING: '' } }); // set, it adds a flag to each run
   const ran = readFileSync(join(small, 'runs.log'), 'utf-8');
   if (ran !== 'run tests/unit/opens.test.ts\nrun tests/unit/a.test.ts\n') throw new Error('test-reached ran:\n' + ran);
   run('node', ['agree.mjs'], small);
