@@ -6,6 +6,7 @@ export default defineConfig({
     alias: {
       'pwa-kit/tips': fileURLToPath(new URL('./packages/tips/src/index.ts', import.meta.url)),
       'pwa-kit/test-preset': fileURLToPath(new URL('./packages/test-preset/src/index.ts', import.meta.url)),
+      'pwa-kit/test-reached': fileURLToPath(new URL('./packages/test-reached/src/index.ts', import.meta.url)),
       // the longer specifier first: an alias matches by prefix
       'pwa-kit/tap/testing': fileURLToPath(new URL('./packages/tap/src/testing.ts', import.meta.url)),
       'pwa-kit/tap': fileURLToPath(new URL('./packages/tap/src/index.ts', import.meta.url)),

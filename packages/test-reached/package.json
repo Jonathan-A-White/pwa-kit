@@ -1,0 +1,27 @@
+{
+  "name": "@pwa-kit/test-reached",
+  "version": "0.1.0",
+  "description": "pwa-kit: the tests a change can reach. A script's rule over an app's own files (imports, and the files and folders a module names), run in three stages, smoke first, each stopping the next when it is red. For a script, never for a page.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist/**",
+    "!**/*.tsbuildinfo"
+  ],
+  "peerDependencies": {
+    "typescript": ">=5"
+  },
+  "peerDependenciesMeta": {
+    "typescript": {
+      "optional": true
+    }
+  }
+}
