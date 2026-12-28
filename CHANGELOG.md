@@ -19,6 +19,14 @@ Each library keeps its own changelog; this one records the repo's releases and p
 - [@pwa-kit/outbox](packages/outbox/CHANGELOG.md)
 - [@pwa-kit/drag-select](packages/drag-select/CHANGELOG.md)
 - [@pwa-kit/test-reached](packages/test-reached/CHANGELOG.md)
+- [@pwa-kit/worker-guard](packages/worker-guard/CHANGELOG.md)
+
+## 0.18.0 (2026-12-28, not yet tagged)
+
+- New: `pwa-kit/worker-guard`, for a service worker and never for a page: a 30 s limit on the wait for the network to begin an answer
+  (`fetchAnswer`, and `answerLimit` for Workbox's precache and strategies), and the guard against a script or stylesheet precached
+  with the wrong type (`healPrecache`, `serveAsset`) (mw-mr4xgrw.237).
+- Package versions: worker-guard 0.1.0; the others as in 0.17.0.
 
 ## 0.17.0 (2026-12-27, not yet tagged)
 

@@ -56,12 +56,16 @@ were lifted from [bsv-kit](https://github.com/Jonathan-A-White/bsv-kit), where t
   <changed files>` follows imports and the files and folders a module names, and runs what it finds in three stages, smoke first, a red
   one stopping the next. `disagreements` tells an app's test where its settings and its vitest config part. See
   [packages/test-reached](packages/test-reached/README.md).
+- `@pwa-kit/worker-guard`: for a service worker, never a page: a 30 s limit on the wait for the network to begin an answer
+  (`fetchAnswer`, and `answerLimit`, the same as a Workbox plugin), so a request that is never answered cannot hold a new version
+  back, and the guard against a script or stylesheet precached with the wrong type (`healPrecache`, `serveAsset`). See
+  [packages/worker-guard](packages/worker-guard/README.md).
 
 What belongs here: what an installed app tells the person about itself (its releases, its tips), with app-shell state
 kept through storage the app hands in. Nothing here needs a key or a server of its own (push takes the app's signer, outbox the app's sender), or a browser API beyond `localStorage`, the push manager, the
-service worker's registration and, for outbox, the app's own Dexie table. Each library imports nothing from the other; a test in each says so.
+service worker's registration, for worker-guard the Cache Storage and `fetch`, and, for outbox, the app's own Dexie table. Each library imports nothing from the other; a test in each says so.
 
-What's new needs React 18 or later (`react`, `react-dom`) and alive, tap, launch-gate, app-update, picture-viewer, settings, requests and drag-select (its hooks alone) need `react` (picture-viewer `react-dom` too) (tap's core, `createTapGuard`, and its testing helper, and launch-gate's core, `openWithin`, need none); tips, test-preset, push and outbox need none. React
+What's new needs React 18 or later (`react`, `react-dom`) and alive, tap, launch-gate, app-update, picture-viewer, settings, requests and drag-select (its hooks alone) need `react` (picture-viewer `react-dom` too) (tap's core, `createTapGuard`, and its testing helper, and launch-gate's core, `openWithin`, need none); tips, test-preset, push, outbox and worker-guard need none. React
 is an optional peer dependency, so an app that uses only tips or test-preset installs no React for them. day needs
 nothing; ESLint 9 is the optional peer of `pwa-kit/day/eslint` alone, and `typescript` 5 or later that of `pwa-kit/test-reached`.
 
@@ -86,7 +90,7 @@ npm install github:Jonathan-A-White/pwa-kit#c1ccd6aa6a596aa88c6d4866435b4301a23d
 ```
 
 That commit is the first with whats-new and tips, pwa-kit 0.1.0 (whats-new 0.1.2, tips 0.2.0); test-preset and alive
-come with pwa-kit 0.2.0, tap with 0.3.0, day with 0.4.0 launch-gate with 0.5.0 and app-update with 0.6.0 (its async `hasNewsSince` and the quiet take-over's reload with 0.7.0, its state `'stuck'` with 0.16.0) picture-viewer with 0.8.0, settings with 0.9.0 (the connection kind and `link` with 0.12.0), requests with 0.10.0 (the statuses built-differently and moved with 0.11.0), push with 0.13.0, outbox with 0.14.0, drag-select with 0.15.0, test-reached with 0.17.0, so pin a later commit for them, by its full SHA, the same way.
+come with pwa-kit 0.2.0, tap with 0.3.0, day with 0.4.0 launch-gate with 0.5.0 and app-update with 0.6.0 (its async `hasNewsSince` and the quiet take-over's reload with 0.7.0, its state `'stuck'` with 0.16.0) picture-viewer with 0.8.0, settings with 0.9.0 (the connection kind and `link` with 0.12.0), requests with 0.10.0 (the statuses built-differently and moved with 0.11.0), push with 0.13.0, outbox with 0.14.0, drag-select with 0.15.0, test-reached with 0.17.0, worker-guard with 0.18.0, so pin a later commit for them, by its full SHA, the same way.
 
 npm 11 warns that `pwa-kit` has an install script (`prepare`, the build) not yet covered by `allowScripts`. Allow it
 with `npm install-scripts approve pwa-kit`, which adds an entry to your `package.json` keyed by the install line, for
@@ -353,6 +357,23 @@ await outbox.enqueue({ text: 'milk' });            // resolves once it is in the
 
 See [packages/outbox](packages/outbox/README.md).
 
+`pwa-kit/worker-guard`: in an app's `sw.ts`, the time limit on every fetch and the guard over the precache.
+
+```ts
+import { addPlugins, precacheAndRoute } from 'workbox-precaching';
+import { answerLimit, healPrecache, isGuardedAsset, serveAsset } from 'pwa-kit/worker-guard';
+
+self.addEventListener('fetch', (event) => { // before precacheAndRoute's own listener
+  const url = new URL(event.request.url);
+  if (event.request.method === 'GET' && url.origin === self.location.origin && isGuardedAsset(url.pathname)) {
+    event.respondWith(serveAsset(event.request, self.caches));
+  }
+});
+self.addEventListener('activate', (event) => event.waitUntil(healPrecache(self.caches)));
+addPlugins([answerLimit]);
+precacheAndRoute(self.__WB_MANIFEST);
+```
+
 ## Modules
 
 | Entry point | Exports | What it is |
@@ -375,6 +396,7 @@ See [packages/outbox](packages/outbox/README.md).
 | `pwa-kit/push` | `createPush`, `DEFAULT_WORDS`, `PushError`, `urlBase64ToBytes` | Notify me on a phone: permission in plain words, the subscription posted through the app's signer, unsubscribe |
 | `pwa-kit/outbox` | `createOutbox`, `PermanentSendError`, `SendTimeoutError`, `browserPage`, `itemStatus`, `queueStatus`, `DEFAULT_WORDS`, `backoffMs` | a write queued in the app's Dexie table first, sent with a timeout and retry, a client id per write, an honest status line |
 | `pwa-kit/launch-gate` | `LaunchGate`, `openWithin`, `LaunchTimeout`, `DEFAULT_LAUNCH_WORDS` | a launch gate: opens the store with a timeout, says what it waits on, offers Try again (React) |
+| `pwa-kit/worker-guard` | `ANSWER_LIMIT_MS`, `fetchAnswer`, `answerLimit`, `healPrecache`, `serveAsset`, `isGuardedAsset`, `typeFits` | a time limit on a service worker's fetches and the guard over its precache (for a worker, never a page) |
 
 ## Develop
 
@@ -416,6 +438,9 @@ Tools used to build and test (not installed by apps):
 
 Projects and ideas we took:
 
+- [Workbox](https://github.com/GoogleChrome/workbox): `@pwa-kit/worker-guard`'s `answerLimit` has the shape of a Workbox plugin, and its
+  guard looks in the caches Workbox's precache names; nothing of Workbox is installed or copied. Licence:
+  [MIT](https://github.com/GoogleChrome/workbox/blob/v7/LICENSE). No changes. Kind: idea.
 - [bsv-kit](https://github.com/Jonathan-A-White/bsv-kit): these two libraries, their tests and this repo's tooling lived there first and were
   moved here at one commit, named in each package's changelog. Licence: [MIT](https://github.com/Jonathan-A-White/bsv-kit/blob/main/LICENSE).
   Kind: idea.
