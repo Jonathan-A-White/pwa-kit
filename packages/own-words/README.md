@@ -8,6 +8,15 @@ React, no DOM.
 import { ownWords } from 'pwa-kit/own-words';
 ```
 
+<!-- toc -->
+
+- [A catch, before and after](#a-catch-before-and-after)
+- [What is technical](#what-is-technical)
+- [A place whose plain words blame someone else](#a-place-whose-plain-words-blame-someone-else)
+- [Another realm, a second copy](#another-realm-a-second-copy)
+
+<!-- /toc -->
+
 ## A catch, before and after
 
 Before: whatever was thrown goes to the screen, `Cannot read properties of undefined (reading 'id')` as much as
