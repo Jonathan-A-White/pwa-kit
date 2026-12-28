@@ -1,6 +1,6 @@
 // The consumer smoke test: installs pwa-kit the way an app does, `npm install git+file://<a fresh clone>`,
 // into a scratch directory, and checks from there what a git install must deliver:
-//   - the exports map names the twenty entry points (and package.json), nothing else;
+//   - the exports map names the twenty-one entry points (and package.json), nothing else;
 //   - 'pwa-kit/tips' imports, keeps a dismissal through an injected storage, and its import graph reaches no other
 //     pwa-kit library;
 //   - 'pwa-kit/whats-new' renders with the React the app installs, its styles.css is packed, and its import graph
@@ -32,7 +32,10 @@
 //     other pwa-kit library;
 //   - 'pwa-kit/test-reached' runs, in a small git repository and with the typescript the app installs, the very script its README shows:
 //     --list picks by an import and a named file, a run starts vitest once a stage, and disagreements() is empty for the config that
-//     goes with it; its import graph reaches no other pwa-kit library.
+//     goes with it; its import graph reaches no other pwa-kit library;
+//   - 'pwa-kit/worker-guard' imports with no dependency, gives a request up through the plugin's signal, and keeps a wrong-typed
+//     precached stylesheet from being served and fetches it again, with made-up caches and a made-up fetch; its import graph
+//     reaches no other pwa-kit library.
 // The "fresh clone" is the working tree as it stands (tracked and untracked files, minus what git ignores),
 // committed into a scratch repository, so an edit not yet committed is smoke-tested too.
 // Run: npm run smoke   (needs the network or a warm npm cache: the install runs the build with devDependencies)
@@ -70,7 +73,7 @@ try {
   run('npm', ['install', '--no-audit', '--no-fund', `git+file://${clone}`], app, { timeout: 480_000 });
   const installed = join(app, 'node_modules', 'pwa-kit');
 
-  // The exports map names the twenty entry points (and package.json), nothing else: no deep imports.
+  // The exports map names the twenty-one entry points (and package.json), nothing else: no deep imports.
   const entries = Object.keys(JSON.parse(readFileSync(join(installed, 'package.json'), 'utf-8')).exports).sort();
   const expected = [
     './alive',
@@ -93,9 +96,10 @@ try {
     './tips',
     './whats-new',
     './whats-new/styles.css',
+    './worker-guard',
   ];
   if (JSON.stringify(entries) !== JSON.stringify(expected)) throw new Error('exports: ' + entries.join(', '));
-  console.log('the exports map names the twenty entry points');
+  console.log('the exports map names the twenty-one entry points');
 
   // Each library stands alone: walk an installed entry point's import graph and fail on any other pwa-kit library.
   const specifier = /\b(?:import|export)\s[^'"`;]*?\bfrom\s*['"]([^'"]+)['"]|\bimport\s*['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
@@ -152,6 +156,50 @@ console.log('pwa-kit/test-preset imports');
 `,
   );
   console.log(run('node', ['test-preset.mjs'], app).trim());
+
+  // 3c. 'pwa-kit/worker-guard' resolves with nothing else installed (no React, no Workbox): a wrong-typed precached stylesheet is
+  // not served but deleted, healPrecache fetches one again, and the plugin and fetchAnswer put their own signal on the request.
+  for (const file of ['index.js', 'answerLimit.js', 'precacheGuard.js', 'index.d.ts']) {
+    if (!existsSync(join(installed, 'packages/worker-guard/dist', file))) throw new Error(`packages/worker-guard/dist/${file} is not packed`);
+  }
+  standsAlone('packages/worker-guard/dist/index.js');
+  writeFileSync(
+    join(app, 'worker-guard.mjs'),
+    `
+import { ANSWER_LIMIT_MS, answerLimit, fetchAnswer, healPrecache, isGuardedAsset, serveAsset } from 'pwa-kit/worker-guard';
+
+const css = 'https://app.example/assets/a.css';
+const reply = (type, text) => new Response(text, { headers: { 'Content-Type': type } });
+const held = new Map();
+const cache = {
+  keys: async () => [...held.keys()].map((url) => new Request(url)),
+  match: async (key) => held.get(key.url)?.clone(),
+  put: async (key, response) => void held.set(key, response),
+  delete: async (key) => held.delete(key.url),
+};
+const storage = { keys: async () => ['workbox-precache-v2-https://app.example/'], open: async () => cache };
+const signals = [];
+globalThis.fetch = async (input, init) => {
+  signals.push(init?.signal);
+  return reply('text/css', 'fresh');
+};
+
+held.set(css, reply('text/html', '<html>'));
+if ((await (await serveAsset(new Request(css), storage)).text()) !== 'fresh' || held.has(css)) throw new Error('serveAsset');
+held.set(css, reply('text/html', '<html>'));
+await healPrecache(storage);
+if ((await held.get(css)?.text()) !== 'fresh') throw new Error('healPrecache');
+if (ANSWER_LIMIT_MS !== 30000 || !isGuardedAsset('/a.js') || isGuardedAsset('/a.png')) throw new Error('guard');
+await fetchAnswer(css);
+if (signals.length !== 3 || !signals.every((s) => s instanceof AbortSignal && !s.aborted)) throw new Error('fetchAnswer');
+const state = {};
+const request = await answerLimit.requestWillFetch({ request: new Request(css), state });
+await answerLimit.fetchDidSucceed({ response: reply('text/css', 'x'), state });
+if (request.url !== css || typeof state.stop !== 'function') throw new Error('answerLimit');
+console.log('pwa-kit/worker-guard imports');
+`,
+  );
+  console.log(run('node', ['worker-guard.mjs'], app).trim());
 
   // 4. 'pwa-kit/whats-new' with the React the app brings: it renders, its stylesheet is packed, and its import graph
   // reaches no other pwa-kit library.
