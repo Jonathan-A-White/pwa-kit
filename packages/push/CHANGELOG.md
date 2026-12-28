@@ -2,6 +2,13 @@
 
 Newest first. Breaking changes come first in a release, each with its migration in one sentence.
 
+## 0.1.2 (2026-12-28)
+
+- Fixed: where the phone's notification service never answered, `status()`, `subscribe()` and `unsubscribe()` waited for ever. Each
+  wait on the push manager or a subscription now ends after 30 s: `status()` answers `off`, `subscribe()` throws the
+  `subscribeFailed` line and `unsubscribe()` rejects. A subscription that arrives after `subscribe()` gave up is cancelled, unless the
+  browser held one before, or a later try has had it or is waiting for it (mw-g4wnnpv).
+
 ## 0.1.1 (2026-12-26)
 
 - Fixed: with no service worker registered, `status()`, `subscribe()` and `unsubscribe()` waited for ever, so a Notify me button

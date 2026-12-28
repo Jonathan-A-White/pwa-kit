@@ -21,6 +21,11 @@ Each library keeps its own changelog; this one records the repo's releases and p
 - [@pwa-kit/test-reached](packages/test-reached/CHANGELOG.md)
 - [@pwa-kit/worker-guard](packages/worker-guard/CHANGELOG.md)
 
+## 0.18.2 (2026-12-28, not yet tagged)
+
+- Fixed: `pwa-kit/push`: a phone whose notification service never answers left `status()`, `subscribe()` and `unsubscribe()` waiting
+  for ever. Each wait on the browser's push manager now ends after 30 s (mw-g4wnnpv).
+
 ## 0.18.1 (2026-12-28, not yet tagged)
 
 - Fixed: `pwa-kit/worker-guard`: a precached script or stylesheet of the wrong type, once found, stayed out of the precache and failed

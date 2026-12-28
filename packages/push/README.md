@@ -68,6 +68,10 @@ await push.unsubscribe(); // cancels this phone's subscription and posts the rem
 - `unsubscribe()` cancels the browser's subscription first (that is what stops the pushes), then posts
   `{ pubkey, endpoint }` to `/push/unsubscribe`. If the backend cannot take the news the cancel stands: a backend drops a dead endpoint
   on its next push. Pass `paths: { unsubscribe: null }` for a backend with no removal call.
+- No wait on the browser's push manager or a subscription is for ever: each is given 30 s, since a phone's notification service may
+  never answer. Past that, `status()` answers `off`, `subscribe()` throws the `subscribeFailed` line, and `unsubscribe()` rejects, as it
+  does when the browser refuses the cancel (it answers `off` when the subscription cannot even be read). A subscription that arrives
+  after `subscribe()` gave up is cancelled, unless the browser held one before, or a later try has had it or is waiting for it.
 
 The backend call `subscribe()` makes is `POST /push/subscribe` with `{ "pubkey": "<hex>", "subscription": { "endpoint", "keys" } }`;
 rename any of the three paths with `paths`.
