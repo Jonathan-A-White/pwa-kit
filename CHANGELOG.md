@@ -20,6 +20,14 @@ Each library keeps its own changelog; this one records the repo's releases and p
 - [@pwa-kit/drag-select](packages/drag-select/CHANGELOG.md)
 - [@pwa-kit/test-reached](packages/test-reached/CHANGELOG.md)
 - [@pwa-kit/worker-guard](packages/worker-guard/CHANGELOG.md)
+- [@pwa-kit/own-words](packages/own-words/CHANGELOG.md)
+
+## 0.19.0 (2026-12-28, not yet tagged)
+
+- New: `pwa-kit/own-words`, what a screen may say of a caught error: `ownWords(err, plain)` gives the error's own text when it was
+  written for the person, else `plain`, and `isTechnical(err)` is the same judgement as a yes or no. No dependencies
+  (mw-mr4xgrw.251).
+- Package versions: own-words 0.1.0; the others as in 0.18.2.
 
 ## 0.18.2 (2026-12-28, not yet tagged)
 

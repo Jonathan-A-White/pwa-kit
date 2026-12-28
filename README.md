@@ -60,12 +60,15 @@ were lifted from [bsv-kit](https://github.com/Jonathan-A-White/bsv-kit), where t
   (`fetchAnswer`, and `answerLimit`, the same as a Workbox plugin), so a request that is never answered cannot hold a new version
   back, and the guard against a script or stylesheet precached with the wrong type (`healPrecache`, `serveAsset`). See
   [packages/worker-guard](packages/worker-guard/README.md).
+- `@pwa-kit/own-words`: what a screen may say of a caught error (`ownWords`, `isTechnical`): the error's own text when it was
+  written for the person, else the plain words of the place that caught it, so a database, browser or code error is never
+  shown. See [packages/own-words](packages/own-words/README.md).
 
 What belongs here: what an installed app tells the person about itself (its releases, its tips), with app-shell state
 kept through storage the app hands in. Nothing here needs a key or a server of its own (push takes the app's signer, outbox the app's sender), or a browser API beyond `localStorage`, the push manager, the
 service worker's registration, for worker-guard the Cache Storage and `fetch`, and, for outbox, the app's own Dexie table. Each library imports nothing from the other; a test in each says so.
 
-What's new needs React 18 or later (`react`, `react-dom`) and alive, tap, launch-gate, app-update, picture-viewer, settings, requests and drag-select (its hooks alone) need `react` (picture-viewer `react-dom` too) (tap's core, `createTapGuard`, and its testing helper, and launch-gate's core, `openWithin`, need none); tips, test-preset, push, outbox and worker-guard need none. React
+What's new needs React 18 or later (`react`, `react-dom`) and alive, tap, launch-gate, app-update, picture-viewer, settings, requests and drag-select (its hooks alone) need `react` (picture-viewer `react-dom` too) (tap's core, `createTapGuard`, and its testing helper, and launch-gate's core, `openWithin`, need none); tips, test-preset, push, outbox, worker-guard and own-words need none. React
 is an optional peer dependency, so an app that uses only tips or test-preset installs no React for them. day needs
 nothing; ESLint 9 is the optional peer of `pwa-kit/day/eslint` alone, and `typescript` 5 or later that of `pwa-kit/test-reached`.
 
@@ -90,7 +93,7 @@ npm install github:Jonathan-A-White/pwa-kit#c1ccd6aa6a596aa88c6d4866435b4301a23d
 ```
 
 That commit is the first with whats-new and tips, pwa-kit 0.1.0 (whats-new 0.1.2, tips 0.2.0); test-preset and alive
-come with pwa-kit 0.2.0, tap with 0.3.0, day with 0.4.0 launch-gate with 0.5.0 and app-update with 0.6.0 (its async `hasNewsSince` and the quiet take-over's reload with 0.7.0, its state `'stuck'` with 0.16.0) picture-viewer with 0.8.0, settings with 0.9.0 (the connection kind and `link` with 0.12.0), requests with 0.10.0 (the statuses built-differently and moved with 0.11.0), push with 0.13.0, outbox with 0.14.0, drag-select with 0.15.0, test-reached with 0.17.0, worker-guard with 0.18.0, so pin a later commit for them, by its full SHA, the same way.
+come with pwa-kit 0.2.0, tap with 0.3.0, day with 0.4.0 launch-gate with 0.5.0 and app-update with 0.6.0 (its async `hasNewsSince` and the quiet take-over's reload with 0.7.0, its state `'stuck'` with 0.16.0) picture-viewer with 0.8.0, settings with 0.9.0 (the connection kind and `link` with 0.12.0), requests with 0.10.0 (the statuses built-differently and moved with 0.11.0), push with 0.13.0, outbox with 0.14.0, drag-select with 0.15.0, test-reached with 0.17.0, worker-guard with 0.18.0, own-words with 0.19.0, so pin a later commit for them, by its full SHA, the same way.
 
 npm 11 warns that `pwa-kit` has an install script (`prepare`, the build) not yet covered by `allowScripts`. Allow it
 with `npm install-scripts approve pwa-kit`, which adds an entry to your `package.json` keyed by the install line, for
@@ -374,6 +377,19 @@ addPlugins([answerLimit]);
 precacheAndRoute(self.__WB_MANIFEST);
 ```
 
+`pwa-kit/own-words`: in a catch, the error's own words only when they were written for the person.
+
+```ts
+import { ownWords } from 'pwa-kit/own-words';
+
+try {
+  await saveList(list);
+} catch (err) {
+  console.error(err); // ownWords logs nothing
+  setMessage(ownWords(err, 'The list was not saved.'));
+}
+```
+
 ## Modules
 
 | Entry point | Exports | What it is |
@@ -397,6 +413,7 @@ precacheAndRoute(self.__WB_MANIFEST);
 | `pwa-kit/outbox` | `createOutbox`, `PermanentSendError`, `SendTimeoutError`, `browserPage`, `itemStatus`, `queueStatus`, `DEFAULT_WORDS`, `backoffMs` | a write queued in the app's Dexie table first, sent with a timeout and retry, a client id per write, an honest status line |
 | `pwa-kit/launch-gate` | `LaunchGate`, `openWithin`, `LaunchTimeout`, `DEFAULT_LAUNCH_WORDS` | a launch gate: opens the store with a timeout, says what it waits on, offers Try again (React) |
 | `pwa-kit/worker-guard` | `ANSWER_LIMIT_MS`, `fetchAnswer`, `answerLimit`, `healPrecache`, `serveAsset`, `isGuardedAsset`, `typeFits` | a time limit on a service worker's fetches and the guard over its precache (for a worker, never a page) |
+| `pwa-kit/own-words` | `ownWords`, `isTechnical`, `PHONE_FAILED` | what a screen may say of a caught error: its own words if written for the person, else the plain ones |
 
 ## Develop
 
