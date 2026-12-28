@@ -123,3 +123,106 @@ describe('answerLimit, the plugin', () => {
     expect(request.signal.aborted).toBe(true);
   });
 });
+
+describe('a caller signal', () => {
+  it('ends fetchAnswer when it is aborted, with the reason the caller gave, and stops the timer', async () => {
+    const caller = new AbortController();
+    const answer = fetchAnswer(CSS, { signal: caller.signal }, async (_, init) => silence(init?.signal));
+    const seen = watch(answer);
+    let signal: AbortSignal | null | undefined;
+    void fetchAnswer(CSS, { signal: caller.signal }, async (_, init) => silence((signal = init?.signal))).catch(() => {});
+
+    caller.abort(new Error('the caller left'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(seen.outcome).toBe('failed');
+    expect(signal?.reason).toEqual(new Error('the caller left'));
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('that was aborted before the call ends fetchAnswer at once', async () => {
+    let signal: AbortSignal | null | undefined;
+    await fetchAnswer(CSS, { signal: AbortSignal.abort() }, async (_, init) => {
+      signal = init?.signal;
+      return new Response('x');
+    });
+    expect(signal?.aborted).toBe(true);
+  });
+
+  it('on the Request itself ends fetchAnswer too', async () => {
+    const caller = new AbortController();
+    const seen = watch(fetchAnswer(new Request(CSS, { signal: caller.signal }), undefined, async (_, init) => silence(init?.signal)));
+
+    caller.abort();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(seen.outcome).toBe('failed');
+  });
+
+  it('left alone, leaves the time limit working beside it', async () => {
+    const seen = watch(fetchAnswer(CSS, { signal: new AbortController().signal }, never));
+
+    await vi.advanceTimersByTimeAsync(ANSWER_LIMIT_MS - 1);
+    expect(seen.outcome).toBe('waiting');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(seen.outcome).toBe('failed');
+  });
+
+  it.each([
+    ['answered', async () => new Response('x')],
+    ['failed', async () => Promise.reject(new TypeError('offline'))],
+  ])('has no listener of fetchAnswer left once the fetch has %s', async (_, fetcher) => {
+    const caller = new AbortController();
+    const added = vi.spyOn(caller.signal, 'addEventListener');
+    const removed = vi.spyOn(caller.signal, 'removeEventListener');
+    let signal: AbortSignal | null | undefined;
+
+    await fetchAnswer(CSS, { signal: caller.signal }, async (__, init) => {
+      signal = init?.signal;
+      return fetcher();
+    }).catch(() => {});
+
+    expect(added).toHaveBeenCalledTimes(1);
+    expect(removed).toHaveBeenCalledWith('abort', added.mock.calls[0][1]);
+    caller.abort();
+    expect(signal?.aborted).toBe(false);
+  });
+
+  /** A request with a caller's signal, as the plugin is asked for it. */
+  async function beginWith(caller: AbortController) {
+    const state: Record<string, unknown> = {};
+    const own = new Request(CSS, { signal: caller.signal });
+    const added = vi.spyOn(own.signal, 'addEventListener');
+    const removed = vi.spyOn(own.signal, 'removeEventListener');
+    const request = await answerLimit.requestWillFetch({ request: own, state });
+    return { state, request, added, removed };
+  }
+
+  it('ends a request that goes through answerLimit', async () => {
+    const caller = new AbortController();
+    const { request } = await beginWith(caller);
+    const seen = watch(silence(request.signal));
+
+    caller.abort();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(seen.outcome).toBe('failed');
+  });
+
+  it('left alone, leaves the limit of answerLimit working beside it', async () => {
+    const { request } = await beginWith(new AbortController());
+    const seen = watch(silence(request.signal));
+
+    await vi.advanceTimersByTimeAsync(ANSWER_LIMIT_MS);
+    expect(seen.outcome).toBe('failed');
+  });
+
+  it.each(['fetchDidSucceed', 'fetchDidFail'] as const)('has no listener of answerLimit left after %s', async (callback) => {
+    const caller = new AbortController();
+    const { request, state, added, removed } = await beginWith(caller);
+
+    await answerLimit[callback]({ response: new Response('x'), state });
+
+    expect(added).toHaveBeenCalledTimes(1);
+    expect(removed).toHaveBeenCalledWith('abort', added.mock.calls[0][1]);
+    caller.abort();
+    expect(request.signal.aborted).toBe(false);
+  });
+});
