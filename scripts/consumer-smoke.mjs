@@ -174,8 +174,7 @@ const held = new Map();
 const cache = {
   keys: async () => [...held.keys()].map((url) => new Request(url)),
   match: async (key) => held.get(key.url)?.clone(),
-  put: async (key, response) => void held.set(key, response),
-  delete: async (key) => held.delete(key.url),
+  put: async (key, response) => void held.set(key.url, response),
 };
 const storage = { keys: async () => ['workbox-precache-v2-https://app.example/'], open: async () => cache };
 const signals = [];
@@ -185,7 +184,7 @@ globalThis.fetch = async (input, init) => {
 };
 
 held.set(css, reply('text/html', '<html>'));
-if ((await (await serveAsset(new Request(css), storage)).text()) !== 'fresh' || held.has(css)) throw new Error('serveAsset');
+if ((await (await serveAsset(new Request(css), storage)).text()) !== 'fresh' || (await held.get(css)?.clone().text()) !== 'fresh') throw new Error('serveAsset');
 held.set(css, reply('text/html', '<html>'));
 await healPrecache(storage);
 if ((await held.get(css)?.text()) !== 'fresh') throw new Error('healPrecache');

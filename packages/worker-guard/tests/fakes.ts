@@ -18,7 +18,11 @@ export function fakeCaches(caches: Record<string, Record<string, Response>>) {
     const find = (key: Request | string, options?: CacheQueryOptions) =>
       [...store.keys()].find((url) => (options?.ignoreSearch ? bare(url) === bare(addressOf(key)) : url === addressOf(key)));
     return {
-      keys: async () => [...store.keys()].map((url) => new Request(url)),
+      keys: async (key?: Request | string, options?: CacheQueryOptions) => {
+        const wanted = (url: string) =>
+          key === undefined || (options?.ignoreSearch ? bare(url) === bare(addressOf(key)) : url === addressOf(key));
+        return [...store.keys()].filter(wanted).map((url) => new Request(url));
+      },
       match: async (key: Request | string, options?: CacheQueryOptions) => store.get(find(key, options) ?? '')?.clone(),
       put: async (key: Request | string, response: Response) => void store.set(addressOf(key), response),
       delete: async (key: Request | string, options?: CacheQueryOptions) => store.delete(find(key, options) ?? ''),
