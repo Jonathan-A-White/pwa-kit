@@ -114,6 +114,9 @@ const JSON_HEADERS = { 'Content-Type': 'application/json' };
 /** How long a call waits for the service worker registration: `navigator.serviceWorker.ready` never settles where no worker is registered. */
 const REGISTRATION_LIMIT_MS = 10_000;
 
+/** How long each wait on the push manager or a subscription may take: the browser asks its push service over the network, and one that never answers would hold the call for ever. */
+const PUSH_SERVICE_LIMIT_MS = 30_000;
+
 /** `pending`, or a rejection once `limitMs` has passed with it unsettled. */
 async function within<T>(pending: Promise<T>, limitMs: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -124,6 +127,42 @@ async function within<T>(pending: Promise<T>, limitMs: number): Promise<T> {
     return await Promise.race([pending, overdue]);
   } finally {
     clearTimeout(timer);
+  }
+}
+
+const serviceWithin = <T>(pending: Promise<T>): Promise<T> => within(pending, PUSH_SERVICE_LIMIT_MS);
+
+/** For each push manager: the tries at subscribing still waiting in time, and the subscriptions such a try has had. The browser gives a later try the same subscription as one still pending, so the first one's late answer must not take it from under the later one. */
+const tries = new WeakMap<RegistrationLike['pushManager'], { waiting: number; had: Set<unknown> }>();
+
+/** pushManager.subscribe, given up on after the limit. A subscription that comes later is cancelled, where the browser held none before and no other try has had it or waits for it: the backend is never told of it, yet status() would read on. */
+async function subscribeWithin(
+  pushManager: RegistrationLike['pushManager'],
+  options: Parameters<RegistrationLike['pushManager']['subscribe']>[0],
+): Promise<SubscriptionLike> {
+  const state = tries.get(pushManager) ?? { waiting: 0, had: new Set<unknown>() };
+  tries.set(pushManager, state);
+  const identity = (subscription: SubscriptionLike): unknown => subscription.endpoint ?? subscription;
+  state.waiting += 1; // from before the first wait, so an earlier try's late answer is left for this one
+  try {
+    const held = await serviceWithin(pushManager.getSubscription());
+    const coming = pushManager.subscribe(options);
+    try {
+      const subscription = await serviceWithin(coming);
+      state.had.add(identity(subscription));
+      return subscription;
+    } catch (error) {
+      if (!held) {
+        void coming
+          .then(async (late) => {
+            if (state.waiting === 0 && !state.had.has(identity(late))) await late.unsubscribe();
+          })
+          .catch(() => undefined); // it never came, or would not cancel: there is nobody left to tell
+      }
+      throw error;
+    }
+  } finally {
+    state.waiting -= 1;
   }
 }
 
@@ -166,7 +205,7 @@ export function createPush(options: PushOptions): Push {
     if (permission === 'denied') return denied();
     if (permission !== 'granted') return off();
     try {
-      return (await (await registered()).pushManager.getSubscription()) ? on() : off();
+      return (await serviceWithin((await registered()).pushManager.getSubscription())) ? on() : off();
     } catch {
       return off();
     }
@@ -185,7 +224,7 @@ export function createPush(options: PushOptions): Push {
     const key = await vapidKey();
     let subscription: SubscriptionLike;
     try {
-      subscription = await (await registered()).pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToBytes(key) });
+      subscription = await subscribeWithin((await registered()).pushManager, { userVisibleOnly: true, applicationServerKey: urlBase64ToBytes(key) });
     } catch {
       throw new PushError(words.subscribeFailed);
     }
@@ -196,7 +235,7 @@ export function createPush(options: PushOptions): Push {
     });
     if (!response.ok) {
       // A subscription the backend does not know would show as On with nothing ever arriving: take it back down.
-      await subscription.unsubscribe().catch(() => false);
+      await serviceWithin(subscription.unsubscribe()).catch(() => false);
       throw new PushError(words.backendFailed, response.status);
     }
     return on();
@@ -206,13 +245,13 @@ export function createPush(options: PushOptions): Push {
     if (!supported()) return unsupported();
     let subscription: SubscriptionLike | null = null;
     try {
-      subscription = await (await registered()).pushManager.getSubscription();
+      subscription = await serviceWithin((await registered()).pushManager.getSubscription());
     } catch {
       return off();
     }
     if (!subscription) return off();
     const endpoint = subscription.endpoint;
-    await subscription.unsubscribe();
+    await serviceWithin(subscription.unsubscribe());
     if (paths.unsubscribe !== null) {
       // The cancel above is what stops the pushes; a backend that cannot take the news drops the dead endpoint on its next push.
       try {
