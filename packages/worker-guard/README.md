@@ -79,15 +79,21 @@ const response = await fetchAnswer('/latest.json', { cache: 'no-store' });
 body, so a big file on a slow line still finishes. A request given up fails as a failed fetch does (an `AbortError`), so a strategy
 falls back to its cache as it would offline.
 
-`fetchAnswer` and `answerLimit` set the request's `signal` to their own. A signal the caller put on it is replaced.
+A signal of the caller's own (`init.signal`, or the `Request`'s) still ends the wait: its abort gives the request up at once, with its
+reason, and the limit stands beside it. Once the answer has begun nothing listens on the caller's signal any more, so an abort after
+the headers does not cut the body.
 
 ## The precache guard
 
 - `serveAsset(request, self.caches)` serves the precached copy when its `Content-Type` fits its extension (`.css`, `.js`, `.mjs`). A
-  copy that does not is deleted, and the answer comes from the network, under the time limit. A file the precache does not hold comes
-  from the network too. The network's answer is not put back into the precache.
-- `healPrecache(self.caches)`, on activate, deletes every wrong-typed copy and fetches it again past the HTTP cache (`cache: 'reload'`),
-  keeping only an answer that is `ok` and of the right type. With no network, or no answer in time, it goes on to the next file.
+  copy that does not is never served: the answer comes from the network, past the HTTP cache (`cache: 'reload'`) and under the time
+  limit, and one that is `ok` and of the right type is put back under the same precache key, so the next request needs no network. Any
+  other answer is given to the page and not kept. A file the precache does not hold comes from the network too, and is not added.
+- `healPrecache(self.caches)`, on activate, fetches every wrong-typed copy again past the HTTP cache, and replaces it only with an
+  answer that is `ok` and of the right type. With no network, or no answer in time, it goes on to the next file.
+
+A wrong copy stays in the precache until a fit one replaces it, so `serveAsset` still knows the file belongs there when the network
+returns. Only `serveAsset` refuses to serve it: register its `fetch` listener, as above, wherever `healPrecache` runs.
 
 Both look only in the caches whose name starts `workbox-precache`.
 

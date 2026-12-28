@@ -21,6 +21,15 @@ Each library keeps its own changelog; this one records the repo's releases and p
 - [@pwa-kit/test-reached](packages/test-reached/CHANGELOG.md)
 - [@pwa-kit/worker-guard](packages/worker-guard/CHANGELOG.md)
 
+## 0.18.1 (2026-12-28, not yet tagged)
+
+- Fixed: `pwa-kit/worker-guard`: a precached script or stylesheet of the wrong type, once found, stayed out of the precache and failed
+  offline until the next worker install. A fit answer from the network is now put back under the same precache key, and a wrong copy
+  leaves the precache only when a fit one replaces it (mw-mr4xgrw.265).
+- Fixed: `pwa-kit/worker-guard`: `fetchAnswer` and `answerLimit` ignored the caller's own signal. Its abort now ends the wait for the
+  answer (mw-mr4xgrw.265).
+- Package versions: worker-guard 0.1.1; the others as in 0.18.0.
+
 ## 0.18.0 (2026-12-28, not yet tagged)
 
 - New: `pwa-kit/worker-guard`, for a service worker and never for a page: a 30 s limit on the wait for the network to begin an answer
