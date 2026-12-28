@@ -1,6 +1,6 @@
 // The consumer smoke test: installs pwa-kit the way an app does, `npm install git+file://<a fresh clone>`,
 // into a scratch directory, and checks from there what a git install must deliver:
-//   - the exports map names the twenty-one entry points (and package.json), nothing else;
+//   - the exports map names the twenty-two entry points (and package.json), nothing else;
 //   - 'pwa-kit/tips' imports, keeps a dismissal through an injected storage, and its import graph reaches no other
 //     pwa-kit library;
 //   - 'pwa-kit/whats-new' renders with the React the app installs, its styles.css is packed, and its import graph
@@ -35,7 +35,9 @@
 //     goes with it; its import graph reaches no other pwa-kit library;
 //   - 'pwa-kit/worker-guard' imports with no dependency, gives a request up through the plugin's signal, and keeps a wrong-typed
 //     precached stylesheet from being served and fetches it again, with made-up caches and a made-up fetch; its import graph
-//     reaches no other pwa-kit library.
+//     reaches no other pwa-kit library;
+//   - 'pwa-kit/own-words' imports with no dependency, gives an app's own words back and the caller's plain words for a browser or
+//     code error and a Dexie-shaped one; its import graph reaches no other pwa-kit library.
 // The "fresh clone" is the working tree as it stands (tracked and untracked files, minus what git ignores),
 // committed into a scratch repository, so an edit not yet committed is smoke-tested too.
 // Run: npm run smoke   (needs the network or a warm npm cache: the install runs the build with devDependencies)
@@ -73,7 +75,7 @@ try {
   run('npm', ['install', '--no-audit', '--no-fund', `git+file://${clone}`], app, { timeout: 480_000 });
   const installed = join(app, 'node_modules', 'pwa-kit');
 
-  // The exports map names the twenty-one entry points (and package.json), nothing else: no deep imports.
+  // The exports map names the twenty-two entry points (and package.json), nothing else: no deep imports.
   const entries = Object.keys(JSON.parse(readFileSync(join(installed, 'package.json'), 'utf-8')).exports).sort();
   const expected = [
     './alive',
@@ -83,6 +85,7 @@ try {
     './drag-select',
     './launch-gate',
     './outbox',
+    './own-words',
     './package.json',
     './picture-viewer',
     './push',
@@ -99,7 +102,7 @@ try {
     './worker-guard',
   ];
   if (JSON.stringify(entries) !== JSON.stringify(expected)) throw new Error('exports: ' + entries.join(', '));
-  console.log('the exports map names the twenty-one entry points');
+  console.log('the exports map names the twenty-two entry points');
 
   // Each library stands alone: walk an installed entry point's import graph and fail on any other pwa-kit library.
   const specifier = /\b(?:import|export)\s[^'"`;]*?\bfrom\s*['"]([^'"]+)['"]|\bimport\s*['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
@@ -116,6 +119,27 @@ try {
     };
     walk(join(installed, entry));
   };
+
+  // 'pwa-kit/own-words' resolves with nothing else installed (no React, no Dexie): an app's words come back, and a browser, code or
+  // database error reads as the caller's plain words.
+  for (const file of ['index.js', 'index.d.ts']) {
+    if (!existsSync(join(installed, 'packages/own-words/dist', file))) throw new Error(`packages/own-words/dist/${file} is not packed`);
+  }
+  standsAlone('packages/own-words/dist/index.js');
+  writeFileSync(
+    join(app, 'own-words.mjs'),
+    `
+import { PHONE_FAILED, isTechnical, ownWords } from 'pwa-kit/own-words';
+
+const closed = Object.assign(new Error('Database has been closed'), { name: 'DatabaseClosedError', inner: null });
+for (const err of [closed, new TypeError('x is undefined'), new DOMException('Aborted.', 'AbortError'), new Error('')]) {
+  if (ownWords(err, 'Not saved.') !== 'Not saved.' || ownWords(err, 'Not saved.', PHONE_FAILED) !== PHONE_FAILED || !isTechnical(err)) throw new Error('technical: ' + err);
+}
+if (ownWords(new Error('No budget is connected.'), 'Not saved.') !== 'No budget is connected.' || ownWords('boom', 'Not saved.') !== 'Not saved.' || isTechnical('boom')) throw new Error('words');
+console.log('pwa-kit/own-words imports');
+`,
+  );
+  console.log(run('node', ['own-words.mjs'], app).trim());
 
   // 3. 'pwa-kit/tips' resolves and keeps a dismissal through an injected storage.
   for (const file of ['index.js', 'tips.js']) {
