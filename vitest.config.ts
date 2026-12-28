@@ -21,6 +21,7 @@ export default defineConfig({
       'pwa-kit/push': fileURLToPath(new URL('./packages/push/src/index.ts', import.meta.url)),
       'pwa-kit/drag-select': fileURLToPath(new URL('./packages/drag-select/src/index.ts', import.meta.url)),
       'pwa-kit/outbox': fileURLToPath(new URL('./packages/outbox/src/index.ts', import.meta.url)),
+      'pwa-kit/worker-guard': fileURLToPath(new URL('./packages/worker-guard/src/index.ts', import.meta.url)),
       'pwa-kit/alive': fileURLToPath(new URL('./packages/alive/src/index.ts', import.meta.url)),
       'pwa-kit/whats-new': fileURLToPath(new URL('./packages/whats-new/src/index.ts', import.meta.url)),
     },

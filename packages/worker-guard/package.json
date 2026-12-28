@@ -1,0 +1,19 @@
+{
+  "name": "@pwa-kit/worker-guard",
+  "version": "0.1.0",
+  "description": "pwa-kit: for a service worker, never for a page: a time limit on the wait for the network to begin an answer, as a function and as a Workbox plugin, and the guard against a script or stylesheet precached with the wrong type.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist/**",
+    "!**/*.tsbuildinfo"
+  ]
+}
